@@ -2,6 +2,12 @@
 
 How we write GitHub Actions workflows safely. Follow these when adding or editing anything in this directory.
 
+## Runners
+
+- Use the Creative Strategies Depot managed runner labels for every job. Linux jobs use `depot-ubuntu-latest` unless a workflow requires a pinned image such as `depot-ubuntu-24.04`.
+- Keep one label in `runs-on`; do not combine Depot labels with `self-hosted` or other runner labels.
+- This public fork is allowed to use the organization's ephemeral Depot runner group. Fork pull requests still run with GitHub's read-only token and without repository secrets.
+
 ## Token permissions
 
 - **Every workflow declares a top-level `permissions:` block, defaulting to `contents: read`.** This is the floor. A compromised dependency or action in a build/test job cannot push code, publish packages, or comment on issues.
