@@ -37,7 +37,7 @@ permissions:
 jobs:
   job_setup:
     name: Setup
-    runs-on: ubuntu-latest
+    runs-on: depot-ubuntu-latest
     timeout-minutes: 15
     env:
       IS_MAIN: ${{ github.ref == 'refs/heads/main' }}
@@ -246,7 +246,7 @@ jobs:
 
   job_app_version_bump_check:
     name: Check app version bump
-    runs-on: ubuntu-latest
+    runs-on: depot-ubuntu-latest
     needs: [job_setup]
     if: github.event_name == 'pull_request'
     steps:
@@ -267,7 +267,7 @@ jobs:
 
   job_migration_integrity_check:
     name: Check migration integrity
-    runs-on: ubuntu-latest
+    runs-on: depot-ubuntu-latest
     needs: [job_setup]
     if: github.event_name == 'pull_request'
     steps:
@@ -287,7 +287,7 @@ jobs:
         run: node .github/scripts/check-migration-integrity.js
 
   job_lint:
-    runs-on: ubuntu-latest
+    runs-on: depot-ubuntu-latest
     needs: [job_setup]
     if: needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.affected_projects_str != ''
     name: Lint
@@ -326,7 +326,7 @@ jobs:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
 
   job_i18n:
-    runs-on: ubuntu-latest
+    runs-on: depot-ubuntu-latest
     needs: [job_setup]
     name: i18n
     if: |
@@ -348,7 +348,7 @@ jobs:
         run: bun run --filter @tryghost/i18n test
 
   job_admin-tests:
-    runs-on: ubuntu-latest
+    runs-on: depot-ubuntu-latest
     needs: [job_setup]
     if: |
       needs.job_setup.outputs.is_tag == 'true'
@@ -392,7 +392,7 @@ jobs:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
 
   job_unit-tests:
-    runs-on: ubuntu-latest
+    runs-on: depot-ubuntu-latest
     needs: [job_setup]
     if: needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.unit_test_projects_str != ''
     strategy:
@@ -465,7 +465,7 @@ jobs:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
 
   job_acceptance-tests:
-    runs-on: ubuntu-latest
+    runs-on: depot-ubuntu-latest
     needs: [job_setup]
     if: needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.changed_core == 'true'
     services:
@@ -611,7 +611,7 @@ jobs:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
 
   job_legacy-tests:
-    runs-on: ubuntu-latest
+    runs-on: depot-ubuntu-latest
     needs: [job_setup]
     if: needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.changed_core == 'true'
     services:
@@ -698,7 +698,7 @@ jobs:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
 
   job_apps_acceptance-tests:
-    runs-on: ubuntu-latest
+    runs-on: depot-ubuntu-latest
     needs: [job_setup]
     if: needs.job_setup.outputs.affected_playwright_projects != '[]'
     name: App Playwright Acceptance Tests
@@ -753,7 +753,7 @@ jobs:
 
   job_tinybird-tests:
     name: Tinybird Tests
-    runs-on: ubuntu-latest
+    runs-on: depot-ubuntu-latest
     needs: [job_setup]
     if: needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.changed_tinybird == 'true'
     defaults:
@@ -792,7 +792,7 @@ jobs:
     name: Ghost-CLI tests
     needs: [job_setup, job_build_artifacts]
     if: needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.changed_core == 'true'
-    runs-on: ubuntu-latest
+    runs-on: depot-ubuntu-latest
     steps:
       - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
         env:
@@ -855,7 +855,7 @@ jobs:
     needs: [job_setup]
     # Root of the build + browser-E2E lane (see run_e2e in job_setup).
     if: needs.job_setup.outputs.run_e2e == 'true'
-    runs-on: ubuntu-latest
+    runs-on: depot-ubuntu-latest
     permissions:
       contents: read
       packages: write
@@ -1125,7 +1125,7 @@ jobs:
     needs: [job_setup]
     # Root of the build + browser-E2E lane (see run_e2e in job_setup).
     if: needs.job_setup.outputs.run_e2e == 'true'
-    runs-on: ubuntu-latest
+    runs-on: depot-ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
@@ -1170,7 +1170,7 @@ jobs:
     # Inherits the run_e2e gate transitively — runs only when both upstream
     # builds ran and succeeded (they are skipped when run_e2e is false).
     if: needs.job_build_artifacts.result == 'success' && needs.job_build_e2e_public_apps.result == 'success'
-    runs-on: ubuntu-latest
+    runs-on: depot-ubuntu-latest
     permissions:
       contents: read
       packages: write
@@ -1278,7 +1278,7 @@ jobs:
 
   job_e2e_tests:
     name: E2E Tests (${{ matrix.projectName }} ${{ matrix.shardIndex }}/${{ matrix.shardTotal }})
-    runs-on: ubuntu-latest
+    runs-on: depot-ubuntu-latest
     needs: [job_build_e2e_image, job_setup]
     # Inherits the run_e2e gate transitively via job_build_e2e_image.
     if: needs.job_build_e2e_image.result == 'success'
@@ -1441,7 +1441,7 @@ jobs:
     name: Merge Reports
     if: always() && needs.job_e2e_tests.result == 'failure'
     needs: [job_e2e_tests, job_setup]
-    runs-on: ubuntu-latest
+    runs-on: depot-ubuntu-latest
     # Posts a comment on the PR via `gh pr comment` when E2E tests fail.
     permissions:
       contents: read
@@ -1533,7 +1533,7 @@ jobs:
       job_acceptance-tests,
       job_unit-tests
     ]
-    runs-on: ubuntu-latest
+    runs-on: depot-ubuntu-latest
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
 
@@ -1599,7 +1599,7 @@ jobs:
         publish_public_apps
       ]
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: depot-ubuntu-latest
     steps:
       - name: Output needs
         run: echo "${{ toJson(needs) }}"
@@ -1620,7 +1620,7 @@ jobs:
       job_unit-tests
     ]
     name: Build Public Apps
-    runs-on: ubuntu-latest
+    runs-on: depot-ubuntu-latest
     if: always() && github.repository == 'TryGhost/Ghost' && needs.job_setup.result == 'success' && needs.job_lint.result == 'success' && needs.job_unit-tests.result == 'success' && needs.job_setup.outputs.run_e2e == 'true'
     permissions:
       contents: read
@@ -1653,7 +1653,7 @@ jobs:
       build_public_apps
     ]
     name: Publish ${{ matrix.package_name }}
-    runs-on: ubuntu-latest
+    runs-on: depot-ubuntu-latest
     if: |
       github.event_name != 'pull_request'
       && github.repository == 'TryGhost/Ghost'
@@ -1767,7 +1767,7 @@ jobs:
 
   deploy_tinybird:
     name: Deploy Tinybird
-    runs-on: ubuntu-latest
+    runs-on: depot-ubuntu-latest
     needs: [
       job_setup,
       job_tinybird-tests
@@ -1799,7 +1799,7 @@ jobs:
   trigger_cd:
     needs: [job_setup, job_build_artifacts]
     name: Trigger Pro CD
-    runs-on: ubuntu-latest
+    runs-on: depot-ubuntu-latest
     if: |
       always()
       && github.repository == 'TryGhost/Ghost'
@@ -1853,7 +1853,7 @@ jobs:
   publish_ghost:
     needs: [job_ghost-cli]
     name: Publish Ghost to npm
-    runs-on: ubuntu-latest
+    runs-on: depot-ubuntu-latest
     if: |
       startsWith(github.ref, 'refs/tags/v')
       && github.repository == 'TryGhost/Ghost'
@@ -1888,7 +1888,7 @@ jobs:
   create_github_release:
     needs: [publish_ghost]
     name: Create GitHub Release
-    runs-on: ubuntu-latest
+    runs-on: depot-ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/v')
     permissions:
       contents: write
@@ -1958,7 +1958,7 @@ jobs:
     name: Notify release failure
     needs: [job_setup, job_build_artifacts, job_ghost-cli, publish_ghost, create_github_release]
     if: failure() && startsWith(github.ref, 'refs/tags/v') && github.repository == 'TryGhost/Ghost'
-    runs-on: ubuntu-latest
+    runs-on: depot-ubuntu-latest
     permissions: {}  # only posts to Slack via curl; needs no GITHUB_TOKEN scopes
     steps:
       - name: Notify Slack
