@@ -84,9 +84,11 @@ RUN cd ghost/core/core/server/services/url && \
     if grep -lE "^export |^import " *.ts >/dev/null 2>&1; then echo "WARNING: ESM syntax remains in:"; grep -lE "^export |^import " *.ts; else echo "OK: all url .ts are CJS"; fi
 
 # Runtime: Ghost boots from ghost/core (its index.js), resolving workspace and
-# hoisted deps from the monorepo node_modules.
+# hoisted deps from the monorepo node_modules. Limit jemalloc arenas/decay on
+# high-core Railway hosts and run Bun in --smol mode so RSS stays bounded.
 ENV NODE_ENV=production
 ENV LD_PRELOAD=libjemalloc.so.2
+ENV MALLOC_CONF="narenas:2,dirty_decay_ms:1000,muzzy_decay_ms:1000"
 WORKDIR /src/ghost/core
 EXPOSE 2368
-CMD ["bun", "index.js"]
+CMD ["bun", "--smol", "index.js"]
