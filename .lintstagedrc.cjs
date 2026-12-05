@@ -69,8 +69,8 @@ function buildCommand(workspace, files) {
         .map(file => normalize(path.relative(base, file)))
         .map(shellQuote)
         .join(' ');
-    const prefix = workspace ? `cd ${shellQuote(workspace)} && ` : '';
-    return `${prefix}bunx --no-install eslint --cache -- ${relativeFiles}`;
+    // lint-staged spawns the command directly, without a shell to run cd.
+    return `bun run --cwd ${shellQuote(base)} eslint --cache -- ${relativeFiles}`;
 }
 
 module.exports = {

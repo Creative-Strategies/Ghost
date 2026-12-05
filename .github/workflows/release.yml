@@ -27,7 +27,7 @@ on:
 
 env:
   FORCE_COLOR: 1
-  NODE_VERSION: 22.18.0
+  NODE_VERSION: 26.14.0
 concurrency:
   group: ${{ github.workflow }}
   cancel-in-progress: false
@@ -61,7 +61,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.3.14
+          bun-version: 1.4.5
       - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
         env:
           FORCE_COLOR: 0

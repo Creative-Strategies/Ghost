@@ -21,7 +21,12 @@ const externalPlugin = ({externals}: { externals: Record<string, string> }): Plu
             if (originalId) {
                 const module = await import(originalId);
 
-                return Object.keys(module).map(key => (key === 'default' ? `export default ${externalName};` : `export const ${key} = ${externalName}.${key};`)).join('\n');
+                // Node exposes a synthetic 'module.exports' alias for CommonJS modules.
+                // The default export already covers it and the alias isn't a JS identifier.
+                return Object.keys(module)
+                    .filter(key => key !== 'module.exports')
+                    .map(key => (key === 'default' ? `export default ${externalName};` : `export const ${key} = ${externalName}.${key};`))
+                    .join('\n');
             }
         }
     };

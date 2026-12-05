@@ -76,7 +76,7 @@
     "lint": "bun run lint:server && bun run lint:shared && bun run lint:frontend && bun run lint:test && bun run lint:types"
   },
   "engines": {
-    "node": "^22.18.0",
+    "node": "^26.14.0",
     "cli": "^1.29.1"
   },
   "dependencies": {

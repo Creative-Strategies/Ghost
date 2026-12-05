@@ -1,42 +1,26 @@
 # Deploying Ghost on Railway
 
-This repo ships a single Ghost service to Railway using the root [`Dockerfile`](./Dockerfile)
-and [`railway.json`](./railway.json). It does **not** replace the existing CI build
-(`Dockerfile.production`), which is still built from the packed `ghost/core/package/`
-context by GitHub Actions.
+Railway builds the root [Dockerfile](./Dockerfile) using [railway.json](./railway.json).
+The image uses Node 26.14.0 LTS for build tools and Bun 1.4.5 for dependency
+installation and the Ghost server. Supply service configuration at runtime.
 
 ## Build approach
 
-`Dockerfile.production` cannot be built from the repo root: its Docker context is the
-*packed* output of `bun run --filter ghost archive` (the `ghost/core/package/` directory).
-Railway builds a Dockerfile with the git repo root as the context, so the root `Dockerfile`
-runs that archive itself:
+Railway installs the monorepo with `bun install --frozen-lockfile`, runs
+`bun run build:production`, and serves Ghost and the built admin from the same
+workspace. Keep Bun's isolated linker so the admin and public widgets use their
+respective React versions. The separate [release image](./Dockerfile.production)
+uses the packed `ghost/core/package/` directory as its build context.
 
-1. **builder** stage — `bun install --frozen-lockfile`, then `bun run build:production`
-   (server tsc + public assets + admin) and `bun run --filter ghost archive`
-   (`scripts/pack.js`), producing `/src/ghost/core/package/`.
-2. **core** stage — server + production deps only (no admin), faithfully reproducing
-   `Dockerfile.production`'s `core` target but copying from the builder instead of an
-   external context.
-3. **full** stage — `core` + the built admin (`core/built/admin`). This is the last
-   (default) stage, so `docker build .` and Railway both produce the **full** image.
-
-There are no secret or URL build args — every runtime value is supplied as ENV at
-container start (see below).
-
-### Submodules
-
-The default themes (`ghost/core/content/themes/casper` and `.../source`) are git
-submodules. Railway must check them out at build time (enable submodule fetching for the
-service / connected repo), otherwise the image ships without a default theme and Ghost
-fails to boot. Locally, ensure `git submodule update --init --recursive` has run before
-`docker build`.
+Run `bun run setup` to install dependencies and initialize the theme submodules
+locally. The Railway Dockerfile fetches pinned Casper and Source releases when
+the build context lacks those themes.
 
 ## Service networking — target port 2368
 
 Ghost binds `server.host` / `server.port` from its config and **ignores Railway's injected
-`$PORT`**. The image `EXPOSE`s `2368` and the `CMD` is `bun index.js` (do **not** set a
-Railway start command). Configure the service so the public proxy targets **2368**, and
+`$PORT`**. The image `EXPOSE`s `2368` and the default command is `bun --smol index.js`.
+Configure the service so the public proxy targets **2368**, and
 make Ghost listen on all interfaces:
 
 ```

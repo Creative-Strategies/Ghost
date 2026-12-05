@@ -4,10 +4,8 @@
 #
 # Runs Ghost directly from the built monorepo source (the same way `bun run dev`
 # runs it), rather than the Ghost-CLI archive that Dockerfile.production produces.
-# The archive path (ghost/core/scripts/pack.js) has several latent bugs on a
-# clean from-scratch build (bun `pm pack --filename` is a no-op in 1.3.14, and it
-# mis-resolves `workspace:*` deps to npm 404s), so we skip it. The trade-off is a
-# larger image (full monorepo node_modules) for a robust, deterministic build.
+# Keeping the workspace dependencies together avoids resolving unpublished
+# workspace packages from npm when building the standalone archive.
 #
 # All runtime configuration is supplied as ENV at container start (see
 # RAILWAY-DEPLOY.md): url/admin__url, server__*, database__*, mail__*, storage__*,
@@ -15,21 +13,22 @@
 # server.port (2368) and ignores Railway's $PORT, so target port 2368 with
 # server__host=0.0.0.0.
 
-ARG NODE_VERSION=22.18.0
-ARG BUN_VERSION=1.3.14
+ARG NODE_VERSION=26.14.0
+ARG BUN_VERSION=1.4.5
+
+FROM oven/bun:${BUN_VERSION}-slim AS bun-runtime
 
 FROM node:${NODE_VERSION}-bookworm-slim
-ARG BUN_VERSION
 ENV BUN_INSTALL=/usr/local/bun
 ENV PATH="${BUN_INSTALL}/bin:${PATH}"
+COPY --from=bun-runtime /usr/local/bin/bun /usr/local/bun/bin/bun
+RUN ln -s bun /usr/local/bun/bin/bunx && bun --version
 
 # Toolchain: build-essential/python3 for native modules (sqlite3, etc.), git for
-# the theme clone below + git-based deps, unzip for the bun installer, and the
-# Ghost runtime libs (jemalloc, fontconfig). bun is pinned to the repo version.
+# the theme clone and Git dependencies, and the Ghost runtime libraries.
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
-        build-essential python3 git curl ca-certificates unzip libjemalloc2 fontconfig && \
-    curl -fsSL https://bun.sh/install | bash -s "bun-v${BUN_VERSION}" && \
+        build-essential python3 git curl ca-certificates libjemalloc2 fontconfig && \
     rm -rf /var/lib/apt/lists/*
 
 WORKDIR /src
