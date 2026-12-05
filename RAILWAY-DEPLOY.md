@@ -32,11 +32,16 @@ In Railway, set the HTTP service's target port to `2368` (Networking settings), 
 `PORT=2368` so the proxy routes to 2368. Either way Ghost itself is driven by
 `server__port=2368`.
 
-## Healthcheck
+## Checking a deployment
 
-`railway.json` uses `healthcheckPath: /ghost/api/admin/site/` — the public, unauthenticated
-Admin API endpoint that returns site metadata once Ghost has booted. `healthcheckTimeout`
-is 300s to cover migrations on first boot; restart policy is `ON_FAILURE`.
+`railway.json` configures up to ten restarts on failure. It does not set a
+readiness path or timeout. After deployment, check that the configured admin
+origin serves `/ghost/api/admin/site/` and `/ghost/` with HTTP 200. Test staff
+sign-in separately in staging.
+
+Before configuring an automated Railway health check, verify that its internal
+HTTP request gets a direct 200 after startup. A redirect to the public HTTPS
+origin will fail the check. Allow time for database migrations on first boot.
 
 ## Runtime configuration (ENV)
 
@@ -53,5 +58,7 @@ variables (the lead holds the full list / values):
 - **Headless / staff auth (OIDC)**: `headless__*`, `staffAuth__oauth__*`
 - **Logging**: `logging__transports__0=stdout` (so logs reach Railway)
 
-Persist `content/` (uploads, themes, settings, SQLite if used) on a Railway volume mounted
-at `/home/ghost/content` if you are not using external object storage.
+For local file storage, persist the configured Ghost content directory. If a
+volume is mounted at `/home/ghost/content`, set `paths__contentPath` to that
+directory and make sure it contains the required themes before starting Ghost.
+Keep the existing content path when upgrading an installation.
