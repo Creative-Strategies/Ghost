@@ -9,7 +9,7 @@
 #
 # All runtime configuration is supplied as ENV at container start (see
 # RAILWAY-DEPLOY.md): url/admin__url, server__*, database__*, mail__*, storage__*,
-# headless__*, staffAuth__oauth__*, logging__transports__0=stdout. Ghost binds
+# headless__*, staffAuth__oauth__*, logging__transports=["stdout"]. Ghost binds
 # server.port (2368) and ignores Railway's $PORT, so target port 2368 with
 # server__host=0.0.0.0.
 

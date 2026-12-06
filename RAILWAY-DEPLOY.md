@@ -56,7 +56,9 @@ variables (the lead holds the full list / values):
 - **Mail**: `mail__transport`, `mail__options__*` (e.g. SMTP / Mailgun)
 - **Storage**: `storage__active`, `storage__<adapter>__*` (e.g. S3-compatible)
 - **Headless / staff auth (OIDC)**: `headless__*`, `staffAuth__oauth__*`
-- **Logging**: `logging__transports__0=stdout` (so logs reach Railway)
+- **Logging**: Set `logging__transports` to the JSON array `["stdout"]` for Railway
+  logs. Setting only `logging__transports__0=stdout` creates an object and can
+  prevent the logger from starting.
 
 For local file storage, persist the configured Ghost content directory. If a
 volume is mounted at `/home/ghost/content`, set `paths__contentPath` to that
