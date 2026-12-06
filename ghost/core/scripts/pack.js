@@ -25,6 +25,7 @@ const DEPLOY_DIR = path.join(CORE_DIR, 'package');
 const DEPLOY_TARBALL = path.join(CORE_DIR, '.ghost-package.tgz');
 
 const rootPkg = fsExtra.readJsonSync(path.join(ROOT_DIR, 'package.json'));
+const sourcePkg = fsExtra.readJsonSync(path.join(CORE_DIR, 'package.json'));
 const rootWorkspaces = rootPkg.workspaces || {};
 const rootCatalog = rootWorkspaces.catalog || {};
 const rootCatalogs = rootWorkspaces.catalogs || {};
@@ -109,15 +110,17 @@ function resolveCatalogSpec(packageName, spec) {
     return spec;
 }
 
-function resolveDependencySpecs(pkg, packWorkspaceDependency) {
+function resolveDependencySpecs(pkg, packDependency) {
     for (const section of ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']) {
         if (!pkg[section]) {
             continue;
         }
 
         for (const [name, spec] of Object.entries(pkg[section])) {
-            if (typeof spec === 'string' && spec.startsWith('workspace:')) {
-                pkg[section][name] = packWorkspaceDependency(name);
+            // Bun can replace workspace:* with a version during pack. Private
+            // components still need to ship as local tarballs in the archive.
+            if (sourcePkg[section]?.[name]?.startsWith('workspace:')) {
+                pkg[section][name] = packDependency(name);
             } else {
                 pkg[section][name] = resolveCatalogSpec(name, spec);
             }
@@ -192,6 +195,10 @@ if (!rootPkg.packageManager) {
 pkg.packageManager = rootPkg.packageManager;
 pkg.overrides = resolveOverrides(rootPkg.overrides);
 pkg.trustedDependencies = rootPkg.trustedDependencies;
+pkg.patchedDependencies = rootPkg.patchedDependencies;
+for (const patch of Object.values(pkg.patchedDependencies)) {
+    fsExtra.copySync(path.join(ROOT_DIR, patch), path.join(DEPLOY_DIR, patch));
+}
 console.log(`  Set packageManager: ${rootPkg.packageManager}`);
 
 assertNoWorkspaceSpecs(pkg);

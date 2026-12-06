@@ -31,6 +31,72 @@ describe('Acceptance: Editor', function () {
         cleanupMockAnalyticsApps();
     });
 
+    it('manages Atlas Notes through the post tags and requests a retry', async function () {
+        const role = this.server.create('role', {name: 'Editor'});
+        const author = this.server.create('user', {roles: [role], slug: 'test-user'});
+        const normal = this.server.create('tag', {name: 'Research', slug: 'research'});
+        const notes = this.server.create('tag', {name: '#notes', slug: 'hash-notes', visibility: 'internal'});
+        this.server.create('post', {authors: [author], tags: [normal, notes]});
+        this.server.db.configs.update(1, {portalNotes: true});
+        let retries = 0;
+        this.server.get('/posts/:id/portal-notes/', () => ({portal_notes: {state: 'absent', lastSuccessfulAt: 1700000000000}}));
+        this.server.post('/posts/:id/portal-notes/', () => {
+            retries += 1;
+            return {portal_notes: {state: 'pending'}};
+        });
+
+        await authenticateSession();
+        await visit('/editor/post/1');
+        await click('[data-test-psm-trigger]');
+        const toggle = '[data-test-notes-panel] input';
+        await waitFor(toggle);
+        expect(find(toggle).checked).to.equal(true);
+        await click(toggle);
+        await waitFor('[data-test-notes-panel] small');
+        expect(find(toggle).checked).to.equal(false);
+        expect(this.server.schema.posts.first().tags.models.map(tag => tag.slug)).to.deep.equal(['research']);
+        await click(toggle);
+        await waitFor('[data-test-notes-panel] small');
+        expect(this.server.schema.posts.first().tags.models.map(tag => tag.slug)).to.deep.equal(['research', 'hash-notes']);
+        await click('[data-test-notes-panel] button[aria-label="Retry sync"]');
+        expect(retries).to.equal(1);
+
+        this.server.put('/posts/:id/', () => new Response(503, {}, {
+            errors: [{message: 'Unavailable', errorType: 'InternalServerError', statusCode: 503}]
+        }));
+        await waitFor('[data-test-notes-panel] input:enabled');
+        await click(toggle);
+        await waitFor('[data-test-notes-panel] input:enabled');
+        expect(find(toggle).checked).to.equal(true);
+        expect(find('[data-test-notes-panel]').textContent).to.include('Could not save the Notes setting.');
+    });
+
+    it('shows the Atlas Notes link only after confirmation and opens the Ghost preview', async function () {
+        const role = this.server.create('role', {name: 'Editor'});
+        const author = this.server.create('user', {roles: [role], slug: 'test-user'});
+        const tag = this.server.create('tag', {name: '#notes', slug: 'hash-notes', visibility: 'internal'});
+        const updatedAt = '2026-01-01T01:00:00.000Z';
+        this.server.create('post', {authors: [author], tags: [tag], status: 'published', updatedAt});
+        this.server.db.configs.update(1, {portalNotes: true});
+        let state = 'failed';
+        this.server.get('/posts/:id/portal-notes/', () => ({portal_notes: {state, revision: Date.parse(updatedAt)}}));
+        this.server.post('/posts/:id/portal-notes/', () => {
+            state = 'live';
+            return {portal_notes: {state: 'pending'}};
+        });
+
+        await authenticateSession();
+        await visit('/editor/post/1');
+        await click('[data-test-psm-trigger]');
+        await waitFor('[data-test-notes-panel] button[aria-label="Check again"]');
+        expect(find('[data-test-notes-panel] a')).to.not.exist;
+        await click('[data-test-notes-panel] button[aria-label="Retry sync"]');
+        await waitFor('[data-test-notes-panel] a');
+        expect(find('[data-test-notes-panel] .gh-notes-live').textContent).to.include('live in Atlas');
+        await click('[data-test-notes-panel] button[aria-label="Preview post"]');
+        await waitFor('[data-test-modal="preview-email"]');
+    });
+
     it('redirects to signin when not authenticated', async function () {
         let author = this.server.create('user'); // necessary for post-author association
         this.server.create('post', {authors: [author]});

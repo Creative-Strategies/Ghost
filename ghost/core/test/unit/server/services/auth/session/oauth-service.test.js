@@ -198,7 +198,7 @@ describe('Staff OAuth Service', function () {
             state: 'state-value',
             nonce: 'nonce-value',
             codeVerifier: 'code-verifier',
-            returnTo: '/analytics',
+            returnTo: '/editor/post/draft-id',
             createdAt: 1000
         };
         createService();
@@ -206,7 +206,7 @@ describe('Staff OAuth Service', function () {
         const result = await service.callback(createCallbackRequest(), {});
 
         assert.equal(result.user.id, 'user-1');
-        assert.equal(result.returnTo, '/analytics');
+        assert.equal(result.returnTo, '/editor/post/draft-id');
         assert.equal(session[SESSION_KEY], undefined);
         sinon.assert.calledWith(client.authorizationCodeGrant, oidcConfig, sinon.match.instanceOf(URL), {
             pkceCodeVerifier: 'code-verifier',

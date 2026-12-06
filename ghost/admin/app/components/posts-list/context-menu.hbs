@@ -51,6 +51,14 @@
         </button>
     </li>
 
+    {{#if (and this.config.portalNotes (eq this.type "post"))}}
+        <li>
+            <button class="mr2" type="button" {{on "click" this.includeInNotes}} data-test-button="add-notes">
+                <span>{{svg-jar "tag"}}Include in Atlas Notes</span>
+            </button>
+        </li>
+    {{/if}}
+
     {{#if this.membersUtils.isMembersEnabled}}
         <li>
             <button class="mr2" type="button" {{on "click" this.editPostsAccess}} data-test-button="change-access">

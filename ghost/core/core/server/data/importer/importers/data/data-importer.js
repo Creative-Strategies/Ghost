@@ -5,6 +5,7 @@ const {IncorrectUsageError, DataImportError} = require('@tryghost/errors');
 const debug = require('@tryghost/debug')('importer:data');
 const {sequence} = require('@tryghost/promise');
 const models = require('../../../../models');
+const events = require('../../../../lib/common/events');
 const PostsImporter = require('./posts-importer');
 const TagsImporter = require('./tags-importer');
 const SettingsImporter = require('./settings-importer');
@@ -121,7 +122,7 @@ DataImporter = {
 
         this.init(importData);
 
-        return models.Base.transaction(async function (transacting) {
+        const result = await models.Base.transaction(async function (transacting) {
             modelOptions.transacting = transacting;
 
             _.each(importers, function (importer) {
@@ -201,6 +202,12 @@ DataImporter = {
                 problems: problems
             };
         });
+
+        // Reconcile once, after the transaction is visible to the feed reader.
+        if (importData.data.posts?.length) {
+            events.emit('posts.imported');
+        }
+        return result;
     }
 };
 

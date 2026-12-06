@@ -1,15 +1,17 @@
 # Minimal Development Dockerfile for Ghost Core
 # Source code is mounted at runtime for hot-reload support
 
-ARG NODE_VERSION=22.18.0
-ARG BUN_VERSION=1.3.14
+ARG NODE_VERSION=26.14.0
+ARG BUN_VERSION=1.4.5
 
-FROM node:$NODE_VERSION-bullseye-slim
+FROM oven/bun:${BUN_VERSION}-slim AS bun-runtime
 
-ARG BUN_VERSION
+FROM node:$NODE_VERSION-bookworm-slim
 
 ENV BUN_INSTALL=/usr/local/bun
 ENV PATH="${BUN_INSTALL}/bin:${PATH}"
+COPY --from=bun-runtime /usr/local/bin/bun /usr/local/bun/bin/bun
+RUN ln -s bun /usr/local/bun/bin/bunx && bun --version
 
 # Install system dependencies needed for building native modules
 RUN apt-get update && \
@@ -17,9 +19,7 @@ RUN apt-get update && \
     build-essential \
     curl \
     python3 \
-    unzip \
     git && \
-    curl -fsSL https://bun.sh/install | bash -s "bun-v${BUN_VERSION}" && \
     rm -rf /var/lib/apt/lists/* && \
     apt clean
 
@@ -27,6 +27,7 @@ WORKDIR /home/ghost
 
 # Copy package files for dependency installation
 COPY package.json bun.lock bunfig.toml ./
+COPY patches ./patches
 COPY apps/activitypub/package.json apps/activitypub/package.json
 COPY apps/admin/package.json apps/admin/package.json
 COPY apps/admin-toolbar/package.json apps/admin-toolbar/package.json

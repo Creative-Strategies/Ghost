@@ -34,6 +34,15 @@ describe('Exporter', function () {
             });
         });
 
+        it('keeps delivery configuration on the installation and exports editorial preferences', async function () {
+            tablesStub.returns(['settings']);
+            queryMock.select.resolves(['email_provider', 'mailgun_api_key', 'mailgun_domain', 'mailgun_base_url',
+                'cloudflare_email_account_id', 'cloudflare_email_zone_id', 'cloudflare_email_api_token',
+                'cloudflare_email_sender_domain', 'email_track_opens'].map(key => ({key})));
+            const exported = await exporter.doExport();
+            assert.deepEqual(exported.data.settings, [{key: 'email_track_opens'}]);
+        });
+
         it('should try to export all the correct tables (without excluded)', async function () {
             const exportData = await exporter.doExport();
             // NOTE: 15 default tables
@@ -204,7 +213,7 @@ describe('Exporter', function () {
 
             // NOTE: if default settings changed either modify the settings keys blocklist or increase allowedKeysLength
             //       This is a reminder to think about the importer/exporter scenarios ;)
-            const allowedKeysLength = 108;
+            const allowedKeysLength = 105;
             assert.equal(totalKeysLength, SETTING_KEYS_BLOCKLIST.length + allowedKeysLength);
         });
     });

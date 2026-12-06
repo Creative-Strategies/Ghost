@@ -1,0 +1,8 @@
+diff --git a/lib/utils.js b/lib/utils.js
+--- a/lib/utils.js
++++ b/lib/utils.js
+@@ -57,1 +57,3 @@
+-        files = fs.readdirSync(absolutePath);
++        // Ghost migration filenames encode execution order. Bun can return
++        // directory entries in filesystem order, including fixtures before tables.
++        files = fs.readdirSync(absolutePath).sort();

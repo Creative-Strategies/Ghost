@@ -8,6 +8,7 @@ import copyTextToClipboard from 'ghost-admin/utils/copy-text-to-clipboard';
 import nql from '@tryghost/nql';
 import {action} from '@ember/object';
 import {capitalizeFirstLetter} from 'ghost-admin/helpers/capitalize-first-letter';
+import {inject} from 'ghost-admin/decorators/inject';
 import {inject as service} from '@ember/service';
 import {task, timeout} from 'ember-concurrency';
 
@@ -59,6 +60,7 @@ const messages = {
 };
 
 export default class PostsContextMenu extends Component {
+    @inject config;
     @service ajax;
     @service ghostPaths;
     @service session;
@@ -104,6 +106,16 @@ export default class PostsContextMenu extends Component {
     @action
     async unfeaturePosts() {
         this.menu.performTask(this.unfeaturePostsTask);
+    }
+
+    @action
+    async includeInNotes() {
+        await this.menu.openModal(AddPostTagsModal, {
+            type: this.type,
+            selectionList: this.selectionList,
+            notes: true,
+            confirm: this.addTagToPostsTask
+        });
     }
 
     @action

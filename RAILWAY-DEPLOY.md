@@ -1,42 +1,32 @@
 # Deploying Ghost on Railway
 
-This repo ships a single Ghost service to Railway using the root [`Dockerfile`](./Dockerfile)
-and [`railway.json`](./railway.json). It does **not** replace the existing CI build
-(`Dockerfile.production`), which is still built from the packed `ghost/core/package/`
-context by GitHub Actions.
+Railway builds the root [Dockerfile](./Dockerfile) using [railway.json](./railway.json).
+The image uses Node 26.14.0 LTS for build tools and Bun 1.4.5 for dependency
+installation and the Ghost server. Supply service configuration at runtime.
 
 ## Build approach
 
-`Dockerfile.production` cannot be built from the repo root: its Docker context is the
-*packed* output of `bun run --filter ghost archive` (the `ghost/core/package/` directory).
-Railway builds a Dockerfile with the git repo root as the context, so the root `Dockerfile`
-runs that archive itself:
+Railway installs the monorepo with `bun install --frozen-lockfile`, runs
+`bun run build:production`, and serves Ghost and the built admin from the same
+workspace. Keep Bun's isolated linker so the admin and public widgets use their
+respective React versions. The separate [release image](./Dockerfile.production)
+uses the packed `ghost/core/package/` directory as its build context.
 
-1. **builder** stage — `bun install --frozen-lockfile`, then `bun run build:production`
-   (server tsc + public assets + admin) and `bun run --filter ghost archive`
-   (`scripts/pack.js`), producing `/src/ghost/core/package/`.
-2. **core** stage — server + production deps only (no admin), faithfully reproducing
-   `Dockerfile.production`'s `core` target but copying from the builder instead of an
-   external context.
-3. **full** stage — `core` + the built admin (`core/built/admin`). This is the last
-   (default) stage, so `docker build .` and Railway both produce the **full** image.
+Keep the [migration ordering patch](./patches/knex-migrator@5.3.2.patch) when
+updating dependencies. Ghost encodes migration order in filenames. Bun can
+return directory entries in a different order, which can load fixtures before
+their tables exist. When updating `knex-migrator`, check the migration order
+test and boot against an empty MySQL database before retiring the patch.
 
-There are no secret or URL build args — every runtime value is supplied as ENV at
-container start (see below).
-
-### Submodules
-
-The default themes (`ghost/core/content/themes/casper` and `.../source`) are git
-submodules. Railway must check them out at build time (enable submodule fetching for the
-service / connected repo), otherwise the image ships without a default theme and Ghost
-fails to boot. Locally, ensure `git submodule update --init --recursive` has run before
-`docker build`.
+Run `bun run setup` to install dependencies and initialize the theme submodules
+locally. The Railway Dockerfile fetches pinned Casper and Source releases when
+the build context lacks those themes.
 
 ## Service networking — target port 2368
 
 Ghost binds `server.host` / `server.port` from its config and **ignores Railway's injected
-`$PORT`**. The image `EXPOSE`s `2368` and the `CMD` is `bun index.js` (do **not** set a
-Railway start command). Configure the service so the public proxy targets **2368**, and
+`$PORT`**. The image `EXPOSE`s `2368` and the default command is `bun --smol index.js`.
+Configure the service so the public proxy targets **2368**, and
 make Ghost listen on all interfaces:
 
 ```
@@ -48,11 +38,27 @@ In Railway, set the HTTP service's target port to `2368` (Networking settings), 
 `PORT=2368` so the proxy routes to 2368. Either way Ghost itself is driven by
 `server__port=2368`.
 
-## Healthcheck
+## Checking a deployment
 
-`railway.json` uses `healthcheckPath: /ghost/api/admin/site/` — the public, unauthenticated
-Admin API endpoint that returns site metadata once Ghost has booted. `healthcheckTimeout`
-is 300s to cover migrations on first boot; restart policy is `ON_FAILURE`.
+Railway checks `/health/ready` for up to 300 seconds. This route responds
+directly to internal HTTP before public redirects. It returns 503 during
+maintenance, while URL routing initializes or when the database check fails.
+A 200 means Ghost can serve traffic. Also check the admin page, staff sign-in
+and publishing in staging.
+
+## Optional Notes integration
+
+Set `portalNotes__revalidateUrl` and `portalNotes__revalidateSecret` together.
+Use the HTTPS bridge URL directly. Ghost authenticates server-to-server with
+a bearer token. The bridge must support POST for refresh and GET with a
+`postId` parameter for read-only confirmation. Deploy the bridge first.
+
+The editor uses the existing internal `#notes` tag. Imports preserve tags.
+The posts menu can opt selected posts in after confirmation. Refresh requests
+are coalesced in memory and retry temporary failures after 1, 5 and 30 seconds.
+Periodic reconciliation on the receiving service remains the fallback after
+a restart. If the status endpoint is unavailable, the editor cannot confirm
+publication. Retry from post settings after restoring the connection.
 
 ## Runtime configuration (ENV)
 
@@ -67,7 +73,11 @@ variables (the lead holds the full list / values):
 - **Mail**: `mail__transport`, `mail__options__*` (e.g. SMTP / Mailgun)
 - **Storage**: `storage__active`, `storage__<adapter>__*` (e.g. S3-compatible)
 - **Headless / staff auth (OIDC)**: `headless__*`, `staffAuth__oauth__*`
-- **Logging**: `logging__transports__0=stdout` (so logs reach Railway)
+- **Logging**: Set `logging__transports` to the JSON array `["stdout"]` for Railway
+  logs. Setting only `logging__transports__0=stdout` creates an object and can
+  prevent the logger from starting.
 
-Persist `content/` (uploads, themes, settings, SQLite if used) on a Railway volume mounted
-at `/home/ghost/content` if you are not using external object storage.
+For local file storage, persist the configured Ghost content directory. If a
+volume is mounted at `/home/ghost/content`, set `paths__contentPath` to that
+directory and make sure it contains the required themes before starting Ghost.
+Keep the existing content path when upgrading an installation.

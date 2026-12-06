@@ -102,13 +102,24 @@ module.exports.initSession = async function initSession(req, res, next) {
     }
 };
 
+function redirectSignInError(res, err) {
+    const reference = require('node:crypto').randomUUID().slice(0, 8);
+    const temporary = [err, err?.cause, err?.err, err?.cause?.cause, err?.err?.cause].some((cause) => {
+        const status = cause?.response?.status ?? cause?.statusCode ?? cause?.status;
+        return status >= 500 || status === 429 || cause?.name === 'TimeoutError' ||
+            ['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN', 'OAUTH_TIMEOUT'].includes(cause?.code);
+    });
+    const reason = temporary ? 'unavailable' : 'access-denied';
+    logging.warn(`Staff sign-in failed (${reason}, reference ${reference})`);
+    res.redirect(302, staffOAuthService.getSigninErrorUrl(reason, reference));
+}
+
 module.exports.startOAuth = async function startOAuth(req, res) {
     try {
         const authorizationUrl = await staffOAuthService.start(req, res);
         res.redirect(302, authorizationUrl);
     } catch (err) {
-        logging.warn(err);
-        res.redirect(302, staffOAuthService.getSigninErrorUrl());
+        redirectSignInError(res, err);
     }
 };
 
@@ -130,8 +141,7 @@ module.exports.completeOAuth = async function completeOAuth(req, res) {
 
         res.redirect(302, staffOAuthService.getSuccessUrl(returnTo));
     } catch (err) {
-        logging.warn(err);
-        res.redirect(302, staffOAuthService.getSigninErrorUrl());
+        redirectSignInError(res, err);
     }
 };
 

@@ -39,6 +39,9 @@ module.exports = function apiRoutes() {
     router.delete('/posts/:id', mw.authAdminApi, http(api.posts.destroy));
     router.post('/posts/:id/copy', mw.authAdminApi, http(api.posts.copy));
 
+    router.get('/posts/:id/portal-notes', mw.authAdminApi, http(api.portalNotes.read));
+    router.post('/posts/:id/portal-notes', mw.authAdminApi, http(api.portalNotes.retry));
+
     router.get('/mentions', mw.authAdminApi, http(api.mentions.browse));
 
     // Comments - browseAll must come before :id routes

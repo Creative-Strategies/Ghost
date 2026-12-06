@@ -23,7 +23,7 @@
                             href={{this.staffOAuthStartUrl}}
                             data-test-button="oauth-sign-in"
                         >
-                            <span>Continue with {{this.staffOAuthProviderName}}</span>
+                            <span>{{if this.staffSignInError "Try again with" "Continue with"}} {{this.staffOAuthProviderName}}</span>
                         </a>
                         <div class="gh-signin-separator"><span>or</span></div>
                     {{/if}}

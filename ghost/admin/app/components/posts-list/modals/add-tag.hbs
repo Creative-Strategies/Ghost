@@ -1,24 +1,28 @@
 <div class="modal-content" data-test-modal="add-tags">
     <header class="modal-header">
-        <h1>Add tags</h1>
+        <h1>{{if @data.notes "Include in Atlas Notes" "Add tags"}}</h1>
     </header>
     <button type="button" class="close" title="Close" {{on "click" (fn @close false)}} data-test-button="close">{{svg-jar "close"}}<span class="hidden">Close</span></button>
 
     <div class="modal-body mb9">
-        <p>
-            <GhFormGroup @errors={{this.errors}} @hasValidated={{this.hasValidated}} @property="tags">
-                <GhTagsTokenInput
-                    @allowCreation={{true}}
-                    @selected={{this.selectedTags}}
-                    @onChange={{this.handleChange}}
-                    @onCreate={{this.handleCreate}}
-                    @renderInPlace={{true}}
-                    @triggerId={{this.triggerId}}
-                    @placeholder="Select or enter tags..."
-                />
-                <GhErrorMessage @errors={{this.errors}} @property="tags" />
-            </GhFormGroup>
-        </p>
+        {{#if @data.notes}}
+            <p>Add #notes to {{@data.selectionList.count}} selected {{if @data.selectionList.isSingle "post" "posts"}}? Published posts will appear in Atlas after the next sync. Drafts will stay unpublished.</p>
+        {{else}}
+            <p>
+                <GhFormGroup @errors={{this.errors}} @hasValidated={{this.hasValidated}} @property="tags">
+                    <GhTagsTokenInput
+                        @allowCreation={{true}}
+                        @selected={{this.selectedTags}}
+                        @onChange={{this.handleChange}}
+                        @onCreate={{this.handleCreate}}
+                        @renderInPlace={{true}}
+                        @triggerId={{this.triggerId}}
+                        @placeholder="Select or enter tags..."
+                    />
+                    <GhErrorMessage @errors={{this.errors}} @property="tags" />
+                </GhFormGroup>
+            </p>
+        {{/if}}
     </div>
 
     <div class="modal-footer">
