@@ -36,6 +36,10 @@ module.exports = {
         return require('./pages');
     },
 
+    get portal_notes() {
+        return require('./portal-notes');
+    },
+
     get gift_links() {
         return require('./gift-links');
     },

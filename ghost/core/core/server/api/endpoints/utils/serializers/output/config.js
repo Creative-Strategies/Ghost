@@ -25,6 +25,7 @@ module.exports = {
             'stats',
             'security',
             'exploreTestimonialsUrl',
+            'portalNotes',
             'featurebase'
         ];
 

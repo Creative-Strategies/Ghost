@@ -159,6 +159,19 @@ describe('Acceptance: Signin', function () {
             expect(findAll('[data-test-button="oauth-sign-in"]').length).to.equal(0);
         });
 
+        it('offers a retry with a support reference after a temporary provider failure', async function () {
+            this.server.loadFixtures('sites');
+            this.server.db.sites.update(1, {
+                staffAuth: {oauth: {enabled: true, providerName: 'Example IDP'}}
+            });
+            await invalidateSession();
+            window.sessionStorage.setItem('ghost-signin-redirect', '/editor/post/draft-id');
+            await visit('/signin?oauthError=unavailable&ref=1234abcd');
+            expect(find('[data-test-button="oauth-sign-in"]').getAttribute('href')).to.equal('/ghost/api/admin/session/oauth/start/?returnTo=%2Feditor%2Fpost%2Fdraft-id');
+            expect(find('[data-test-button="oauth-sign-in"]').textContent.trim()).to.equal('Try again with Example IDP');
+            expect(find('[data-test-flow-notification]').textContent).to.include('1234abcd');
+        });
+
         it('shows the configured OAuth button and start URL when enabled', async function () {
             this.server.loadFixtures('sites');
             this.server.db.sites.update(1, {

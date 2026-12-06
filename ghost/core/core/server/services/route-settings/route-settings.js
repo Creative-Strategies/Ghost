@@ -36,7 +36,7 @@ class RouteSettings {
          * md5 hashes of default routes settings
          * @private
          */
-        this.defaultRoutesSettingHash = '3d180d52c663d173a6be791ef411ed01';
+        this.defaultRoutesSettingHash = '5e220a451a89c28f134fae0d386b0243';
 
         this.settingsLoader = settingsLoader;
         this.settingsPath = settingsPath;

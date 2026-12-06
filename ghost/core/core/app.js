@@ -64,6 +64,20 @@ const rootApp = () => {
         app.use(siteIdMiddleware);
     }
     app.enable('maintenance');
+    // Railway probes the internal HTTP listener before routing traffic. Keep
+    // this outside public host redirects and return no site or database details.
+    app.get('/health/ready', async (req, res) => {
+        res.set('Cache-Control', 'no-store');
+        if (isMaintenanceModeEnabled(req)) {
+            return res.sendStatus(503);
+        }
+        try {
+            await require('./server/data/db').knex.raw('SELECT 1').timeout(1500);
+            return res.sendStatus(200);
+        } catch {
+            return res.sendStatus(503);
+        }
+    });
     app.use(maintenanceMiddleware);
 
     return app;

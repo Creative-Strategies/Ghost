@@ -262,7 +262,9 @@ const controller = {
             method: 'edit'
         },
         async query(frame) {
-            return await postsService.bulkEdit(frame.data.bulk, frame.options);
+            const result = await postsService.bulkEdit(frame.data.bulk, frame.options);
+            require('../../lib/common/events').emit('posts.bulkChanged');
+            return result;
         }
     },
 
@@ -291,7 +293,9 @@ const controller = {
                 frame.setHeader('X-Cache-Invalidate', '');
             }
 
-            return await postsService.bulkDestroy(frame.options);
+            const result = await postsService.bulkDestroy(frame.options);
+            require('../../lib/common/events').emit('posts.bulkChanged');
+            return result;
         }
     },
 

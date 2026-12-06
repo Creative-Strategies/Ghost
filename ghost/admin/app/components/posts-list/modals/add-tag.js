@@ -9,7 +9,7 @@ const {Errors} = DS;
 export default class AddTag extends Component {
     @service store;
 
-    @tracked selectedTags = [];
+    @tracked selectedTags = this.args.data.notes ? [this.store.peekAll('tag').toArray().find(tag => tag.slug === 'hash-notes') || {name: '#notes'}] : [];
     @tracked errors = Errors.create();
 
     get hasValidated() {

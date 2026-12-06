@@ -584,3 +584,59 @@ li.nav-list-item .for-switch.xs label {
     --tw-shadow-colored: 0 0 7px var(--tw-shadow-color), 0 2.1px 2.2px -5px var(--tw-shadow-color), 0 5.1px 5.3px -5px var(--tw-shadow-color), 0 9.5px 10px -5px var(--tw-shadow-color), 0 17px 17.9px -5px var(--tw-shadow-color), 0 31.8px 33.4px -5px var(--tw-shadow-color), 0 76px 80px -5px var(--tw-shadow-color);
     box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000),var(--tw-ring-shadow, 0 0 #0000),var(--tw-shadow);
 }
+
+/* Atlas Notes in post settings */
+.gh-notes-panel {
+    padding: 14px 16px;
+    border: 1px solid var(--lightgrey);
+    border-radius: 8px;
+    font-size: 1.3rem;
+    line-height: 1.5;
+}
+
+.gh-notes-panel .gh-notes-choice {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 6px;
+    cursor: pointer;
+}
+
+.gh-notes-choice input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--green);
+}
+
+.gh-notes-panel small {
+    display: block;
+    margin-top: 4px;
+    font-size: 1.2rem;
+}
+
+.gh-notes-live {
+    font-weight: 600;
+}
+
+.gh-notes-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    margin-top: 10px;
+}
+
+.gh-notes-actions button,
+.gh-notes-actions a {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--blue);
+    font-size: 1.3rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.gh-notes-actions button:disabled {
+    opacity: 0.5;
+}

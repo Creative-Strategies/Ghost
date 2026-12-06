@@ -1,4 +1,5 @@
 import Component from '@ember/component';
+import NotesPanel from 'ghost-admin/components/gh-post-settings-menu/notes-panel';
 import boundOneWay from 'ghost-admin/utils/bound-one-way';
 import classic from 'ember-classic-decorator';
 import moment from 'moment-timezone';
@@ -8,6 +9,10 @@ import {inject} from 'ghost-admin/decorators/inject';
 import {inject as service} from '@ember/service';
 import {tagName} from '@ember-decorators/component';
 import {tracked} from '@glimmer/tracking';
+
+function isNotesTag(tag) {
+    return tag.slug === 'hash-notes' || tag.name?.toLowerCase() === '#notes';
+}
 
 @classic
 @tagName('')
@@ -24,6 +29,50 @@ export default class GhPostSettingsMenu extends Component {
     @service ui;
 
     @inject config;
+
+    notesPanel = NotesPanel;
+
+    @computed('post.tags.@each.{slug,name}', 'post.isNew')
+    get notesIncluded() {
+        return this.post.isNew || this.post.tags.toArray().some(isNotesTag);
+    }
+
+    @action
+    async toggleNotes(include) {
+        const post = this.post;
+        const original = post.tags.toArray();
+        const tags = original.filter(tag => !isNotesTag(tag));
+        if (include) {
+            let tag = this.store.peekAll('tag').toArray().find(isNotesTag);
+            if (!tag) {
+                tag = this.store.createRecord('tag', {name: '#notes'});
+                tag.updateVisibility();
+            }
+            tags.push(tag);
+        }
+        post.set('tags', tags);
+        try {
+            // The editor also returns without a model for validation and
+            // connection errors. Restore the saved selection in both cases.
+            if (!await this.savePostTask.perform()) {
+                throw new Error('Post was not saved');
+            }
+        } catch (error) {
+            post.set('tags', original);
+            throw error;
+        }
+    }
+
+    @action
+    async readNotesStatus(id) {
+        const response = await this.ajax.request(this.ghostPaths.url.api('posts', id, 'portal-notes'));
+        return response.portal_notes;
+    }
+
+    @action
+    retryNotes(id) {
+        return this.ajax.post(this.ghostPaths.url.api('posts', id, 'portal-notes'));
+    }
 
     @tracked showPostHistory = false;
 

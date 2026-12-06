@@ -83,6 +83,7 @@ module.exports = function getConfigProperties() {
         pintura: config.get('pintura'),
         signupForm: config.get('signupForm'),
         security: config.get('security'),
+        ...(require('../portal-notes').enabled() ? {portalNotes: true} : {}),
         headless: getHeadlessConfig()
     };
 

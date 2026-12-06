@@ -18,7 +18,7 @@ ARG BUN_VERSION=1.4.5
 
 FROM oven/bun:${BUN_VERSION}-slim AS bun-runtime
 
-FROM node:${NODE_VERSION}-bookworm-slim
+FROM node:${NODE_VERSION}-bookworm-slim AS build
 ENV BUN_INSTALL=/usr/local/bun
 ENV PATH="${BUN_INSTALL}/bin:${PATH}"
 COPY --from=bun-runtime /usr/local/bin/bun /usr/local/bun/bin/bun
@@ -62,25 +62,21 @@ RUN if [ ! -f ghost/core/content/themes/casper/package.json ]; then \
 # install. Then build the server (tsc), public assets, and the admin SPA — the
 # admin target emits ghost/core/core/built/admin, which Ghost serves in production.
 RUN NODE_ENV=development bun install --frozen-lockfile && \
-    bun run build:production
+    bun run build:production && \
+    sh scripts/prepare-railway-urls.sh && \
+    rm -rf .nx .nxcache apps/admin/dist
 
-# The fork's URL-service .ts files mix `export` (ESM) with `module.exports` (CJS).
-# Bun runs them as ESM from source and crashes at boot ("module is not defined");
-# they are designed to be tsc-compiled to CommonJS. build:tsc does not emit them
-# on a clean build (the Nx target declares no outputs, so a remote-cache hit skips
-# the actual emit). Compile just that directory to CommonJS .js (into a temp dir
-# so no unrelated files are emitted), swap the .js in, and drop the .ts.
-RUN cd ghost/core/core/server/services/url && \
-    (bunx --bun tsc *.ts --outDir /tmp/urljs --rootDir . --module commonjs \
-        --target es2022 --moduleResolution node --esModuleInterop \
-        --skipLibCheck --resolveJsonModule || true) && \
-    for f in *.ts; do b="${f%.ts}"; \
-        if [ -f "/tmp/urljs/$b.js" ]; then cp -f "/tmp/urljs/$b.js" "$f"; \
-        elif [ -f "$b.js" ]; then cp -f "$b.js" "$f"; fi; \
-    done && \
-    rm -rf /tmp/urljs && \
-    echo "url-service .ts files rewritten as CommonJS (no deletion / whiteout)"; \
-    if grep -lE "^export |^import " *.ts >/dev/null 2>&1; then echo "WARNING: ESM syntax remains in:"; grep -lE "^export |^import " *.ts; else echo "OK: all url .ts are CJS"; fi
+# Keep workspace links intact. The compiler, Git, package download cache
+# and intermediate layers stay in the build stage.
+FROM node:${NODE_VERSION}-bookworm-slim
+ENV BUN_INSTALL=/usr/local/bun
+ENV PATH="${BUN_INSTALL}/bin:${PATH}"
+COPY --from=build /usr/local/bun /usr/local/bun
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends curl ca-certificates libjemalloc2 fontconfig && \
+    rm -rf /var/lib/apt/lists/*
+WORKDIR /src/ghost/core
+COPY --from=build /src /src
 
 # Runtime: Ghost boots from ghost/core (its index.js), resolving workspace and
 # hoisted deps from the monorepo node_modules. Limit jemalloc arenas/decay on
@@ -88,6 +84,5 @@ RUN cd ghost/core/core/server/services/url && \
 ENV NODE_ENV=production
 ENV LD_PRELOAD=libjemalloc.so.2
 ENV MALLOC_CONF="narenas:2,dirty_decay_ms:1000,muzzy_decay_ms:1000"
-WORKDIR /src/ghost/core
 EXPOSE 2368
 CMD ["bun", "--smol", "index.js"]

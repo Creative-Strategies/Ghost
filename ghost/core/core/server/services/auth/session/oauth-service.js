@@ -213,9 +213,13 @@ module.exports = function createStaffOAuthService({
         return currentUrl;
     }
 
-    function getSigninErrorUrl() {
+    function getSigninErrorUrl(reason = 'access-denied', reference) {
         const adminUrl = getAdminUrl();
-        adminUrl.hash = '/signin?oauthError=access-denied';
+        const query = new URLSearchParams({oauthError: reason});
+        if (reference) {
+            query.set('ref', reference);
+        }
+        adminUrl.hash = `/signin?${query}`;
         return adminUrl.href;
     }
 
@@ -234,11 +238,8 @@ module.exports = function createStaffOAuthService({
     async function getOpenIdClient(oauthConfig) {
         const client = await importOpenIdClient();
         const provider = getProvider(oauthConfig);
-        const clientKey = JSON.stringify({
-            provider,
-            clientId: oauthConfig.clientId,
-            clientSecret: oauthConfig.clientSecret
-        });
+        const {clientId, clientSecret} = oauthConfig;
+        const clientKey = JSON.stringify({provider, clientId, clientSecret});
 
         if (cachedClient && cachedClientKey === clientKey) {
             return {client, oidcConfig: cachedClient};
@@ -246,8 +247,8 @@ module.exports = function createStaffOAuthService({
 
         const oidcConfig = await client.discovery(
             new URL(provider),
-            oauthConfig.clientId,
-            oauthConfig.clientSecret
+            clientId,
+            clientSecret
         );
 
         if (new URL(provider).protocol === 'http:' && config.get('env') !== 'production') {
@@ -314,10 +315,11 @@ module.exports = function createStaffOAuthService({
     }
 
     async function provisionUser({email, name, role}) {
+        const initialPassword = security.identifier.uid(50);
         return models.User.add({
             email,
             name,
-            password: security.identifier.uid(50),
+            password: initialPassword,
             roles: [role]
         }, {
             context: {

@@ -304,6 +304,10 @@ module.exports = {
         return apiFramework.pipeline(require('./gifts-members'), localUtils, 'members');
     },
 
+    get portalNotes() {
+        return apiFramework.pipeline(require('./portal-notes'), localUtils);
+    },
+
     get giftLinks() {
         return apiFramework.pipeline(require('./gift-links'), localUtils);
     },

@@ -61,14 +61,21 @@ export default class SigninController extends Controller.extend(ValidationEngine
         return `${startUrl.pathname}${startUrl.search}`;
     }
 
-    get hasStaffOAuthError() {
-        let [, queryString = ''] = window.location.hash.split('?');
-
-        return new URLSearchParams(queryString).get('oauthError') === 'access-denied';
+    get staffSignInError() {
+        const query = new URLSearchParams(this.router.currentURL?.split('?')[1]);
+        const reason = query.get('oauthError');
+        if (!['access-denied', 'unavailable'].includes(reason)) {
+            return '';
+        }
+        const reference = query.get('ref');
+        const message = reason === 'unavailable'
+            ? 'Sign-in is temporarily unavailable. Please try again.'
+            : 'Access denied. Please contact your site administrator.';
+        return /^[a-f0-9]{8}$/.test(reference) ? `${message} Support reference ${reference}.` : message;
     }
 
     get displayFlowError() {
-        return this.flowErrors || (this.hasStaffOAuthError ? 'Access denied. Please contact your site administrator.' : '');
+        return this.flowErrors || this.staffSignInError;
     }
 
     get flowMessage() {

@@ -635,7 +635,7 @@ Post = ghostBookshelf.Model.extend({
         // remove the tag afterwards (updates are left untouched). Pages are
         // excluded, and any failure here is logged and skipped so it can never
         // block a post from saving.
-        if (options.method === 'insert' && this.get('type') !== 'page') {
+        if (options.method === 'insert' && isNotImporting && isNotMigrating && this.get('type') !== 'page') {
             try {
                 const incomingTags = this.get('tags');
                 const tags = Array.isArray(incomingTags) ? incomingTags.slice() : [];
@@ -651,8 +651,10 @@ Post = ghostBookshelf.Model.extend({
                     );
                     // Attach the existing tag by id (no duplicate); if it does
                     // not exist yet, create it by name.
-                    tags.push(notesTag ? {id: notesTag.id} : {name: '#notes'});
-                    this.set('tags', tags);
+                    if (!notesTag || !tags.some(tag => tag?.id === notesTag.id)) {
+                        tags.push(notesTag ? {id: notesTag.id} : {name: '#notes'});
+                        this.set('tags', tags);
+                    }
                 }
             } catch (err) {
                 logging.warn('[portal-notes] could not auto-attach #notes tag: ' + (err && err.message));

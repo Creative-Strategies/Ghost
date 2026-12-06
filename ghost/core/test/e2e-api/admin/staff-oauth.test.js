@@ -37,6 +37,18 @@ describe('Staff OAuth API', function () {
             });
     }
 
+    it('offers a retry and a support reference if discovery is temporarily unavailable', async function () {
+        enableStaffOAuth();
+        configUtils.set('staffAuth:oauth:issuer', 'https://offline.example.com');
+        const discovery = nock('https://offline.example.com')
+            .get('/.well-known/openid-configuration')
+            .reply(503);
+        await agent.get('session/oauth/start/')
+            .expectStatus(302)
+            .expectHeader('Location', /oauthError=unavailable&ref=[a-f0-9]{8}$/);
+        discovery.done();
+    });
+
     it('redirects to the configured OIDC provider from the start route', async function () {
         enableStaffOAuth();
         const discovery = mockDiscovery();
@@ -70,6 +82,6 @@ describe('Staff OAuth API', function () {
             .get(`session/oauth/callback/?error=access_denied&state=${state}`)
             .expectStatus(302)
             .expectEmptyBody()
-            .expectHeader('Location', /^http:\/\/127\.0\.0\.1:\d+\/ghost\/#\/signin\?oauthError=access-denied$/);
+            .expectHeader('Location', /^http:\/\/127\.0\.0\.1:\d+\/ghost\/#\/signin\?oauthError=access-denied&ref=[a-f0-9]{8}$/);
     });
 });

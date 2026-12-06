@@ -617,6 +617,23 @@ describe('Acceptance: Posts / Pages', function () {
                         expect(postFourContainer.querySelector('.gh-featured-post'), 'postFour featured').to.not.exist;
                     });
 
+                    it('asks before including selected posts in Atlas Notes', async function () {
+                        this.server.db.configs.update(1, {portalNotes: true});
+                        await visit('/posts');
+                        const posts = findAll('[data-test-post-id]');
+                        const modifier = {metaKey: ctrlOrCmd === 'command', ctrlKey: ctrlOrCmd === 'ctrl'};
+                        await click(posts[2].parentElement, modifier);
+                        await click(posts[3].parentElement, modifier);
+                        await triggerEvent(posts[3].parentElement, 'contextmenu');
+                        await click('[data-test-button="add-notes"]');
+                        expect(find('[data-test-modal="add-tags"]').textContent).to.include('2 selected posts');
+                        await click('[data-test-button="confirm"]');
+                        const [request] = this.server.pretender.handledRequests.slice(-2);
+                        const {bulk} = JSON.parse(request.requestBody);
+                        expect(bulk.action).to.equal('addTag');
+                        expect(bulk.meta.tags).to.deep.equal([{name: '#notes'}]);
+                    });
+
                     it('can add a tag', async function () {
                         await visit('/posts');
 

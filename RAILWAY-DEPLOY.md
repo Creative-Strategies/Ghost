@@ -40,14 +40,25 @@ In Railway, set the HTTP service's target port to `2368` (Networking settings), 
 
 ## Checking a deployment
 
-`railway.json` configures up to ten restarts on failure. It does not set a
-readiness path or timeout. After deployment, check that the configured admin
-origin serves `/ghost/api/admin/site/` and `/ghost/` with HTTP 200. Test staff
-sign-in separately in staging.
+Railway checks `/health/ready` for up to 300 seconds. This route responds
+directly to internal HTTP before public redirects. It returns 503 during
+maintenance, while URL routing initializes or when the database check fails.
+A 200 means Ghost can serve traffic. Also check the admin page, staff sign-in
+and publishing in staging.
 
-Before configuring an automated Railway health check, verify that its internal
-HTTP request gets a direct 200 after startup. A redirect to the public HTTPS
-origin will fail the check. Allow time for database migrations on first boot.
+## Optional Notes integration
+
+Set `portalNotes__revalidateUrl` and `portalNotes__revalidateSecret` together.
+Use the HTTPS bridge URL directly. Ghost authenticates server-to-server with
+a bearer token. The bridge must support POST for refresh and GET with a
+`postId` parameter for read-only confirmation. Deploy the bridge first.
+
+The editor uses the existing internal `#notes` tag. Imports preserve tags.
+The posts menu can opt selected posts in after confirmation. Refresh requests
+are coalesced in memory and retry temporary failures after 1, 5 and 30 seconds.
+Periodic reconciliation on the receiving service remains the fallback after
+a restart. If the status endpoint is unavailable, the editor cannot confirm
+publication. Retry from post settings after restoring the connection.
 
 ## Runtime configuration (ENV)
 

@@ -100,6 +100,15 @@ const TABLES_ALLOWLIST = [
 
 // NOTE: these are settings keys which should never end up in the export file
 const SETTING_KEYS_BLOCKLIST = [
+    // Delivery configuration belongs to the destination installation.
+    'email_provider',
+    'mailgun_api_key',
+    'mailgun_domain',
+    'mailgun_base_url',
+    'cloudflare_email_account_id',
+    'cloudflare_email_zone_id',
+    'cloudflare_email_api_token',
+    'cloudflare_email_sender_domain',
     'stripe_connect_publishable_key',
     'stripe_connect_secret_key',
     'stripe_connect_account_id',

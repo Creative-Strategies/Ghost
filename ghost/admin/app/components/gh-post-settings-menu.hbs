@@ -76,6 +76,22 @@
                         </div>
                         {{/unless}}
 
+                        {{#if (and this.config.portalNotes this.post.isPost (not this.session.user.isContributor))}}
+                            <div class="form-group" data-test-notes-panel {{react-render this.notesPanel props=(hash
+                                id=this.post.id
+                                revision=this.post.updatedAtUTC
+                                included=this.notesIncluded
+                                published=this.post.isPublished
+                                scheduled=this.post.isScheduled
+                                dirty=this.hasUnsavedChanges
+                                url=this.post.url
+                                onToggle=this.toggleNotes
+                                onPreview=this.openPreview
+                                readStatus=this.readNotesStatus
+                                retry=this.retryNotes
+                            )}}></div>
+                        {{/if}}
+
                         {{#if this.showVisibilityInput}}
                             <GhFormGroup @errors={{this.post.errors}} @hasValidated={{this.post.hasValidated}} @property="visibility">
                                 <label for="visibility-input">{{capitalize @post.displayName}} access</label>
