@@ -1138,6 +1138,9 @@
     "nx",
     "dtrace-provider",
   ],
+  "patchedDependencies": {
+    "knex-migrator@5.3.2": "patches/knex-migrator@5.3.2.patch",
+  },
   "overrides": {
     "@babel/runtime@<7.26.10": {
       ".": "^7.26.10",

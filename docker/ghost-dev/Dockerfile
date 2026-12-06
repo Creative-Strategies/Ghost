@@ -27,6 +27,7 @@ WORKDIR /home/ghost
 
 # Copy package files for dependency installation
 COPY package.json bun.lock bunfig.toml ./
+COPY patches ./patches
 COPY apps/activitypub/package.json apps/activitypub/package.json
 COPY apps/admin/package.json apps/admin/package.json
 COPY apps/admin-toolbar/package.json apps/admin-toolbar/package.json

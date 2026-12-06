@@ -12,6 +12,12 @@ workspace. Keep Bun's isolated linker so the admin and public widgets use their
 respective React versions. The separate [release image](./Dockerfile.production)
 uses the packed `ghost/core/package/` directory as its build context.
 
+Keep the [migration ordering patch](./patches/knex-migrator@5.3.2.patch) when
+updating dependencies. Ghost encodes migration order in filenames. Bun can
+return directory entries in a different order, which can load fixtures before
+their tables exist. When updating `knex-migrator`, check the migration order
+test and boot against an empty MySQL database before retiring the patch.
+
 Run `bun run setup` to install dependencies and initialize the theme submodules
 locally. The Railway Dockerfile fetches pinned Casper and Source releases when
 the build context lacks those themes.

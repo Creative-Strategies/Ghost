@@ -31,6 +31,7 @@ RUN apt-get update && \
 WORKDIR /home/ghost
 
 COPY package.json bun.lock bunfig.toml ./
+COPY patches ./patches
 COPY components ./components
 
 RUN --mount=type=cache,target=/root/.bun/install/cache,id=bun-cache \
