@@ -26,6 +26,7 @@ jobs:
       - name: Check the fork integrations with local fixtures
         run: |
           docker run --rm -e NODE_ENV=testing ghost-check sh -ec '
+            test ! -d "$BUN_INSTALL/install/cache"
             bun run test:unit test/unit/ready.test.js test/unit/server/services/auth/session/oauth-service.test.js test/unit/server/services/portal-notes.test.js test/unit/server/data/migrations/file-order.test.js
             bunx --no-install vitest run -c vitest.config.db.ts --maxWorkers=1 test/e2e-api/admin/staff-oauth.test.js test/e2e-api/admin/portal-notes.test.js test/integration/importer/portal-notes.test.js
           '

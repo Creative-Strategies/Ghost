@@ -71,7 +71,7 @@ RUN NODE_ENV=development bun install --frozen-lockfile && \
 FROM node:${NODE_VERSION}-bookworm-slim
 ENV BUN_INSTALL=/usr/local/bun
 ENV PATH="${BUN_INSTALL}/bin:${PATH}"
-COPY --from=build /usr/local/bun /usr/local/bun
+COPY --from=build /usr/local/bun/bin /usr/local/bun/bin
 RUN apt-get update && \
     apt-get install -y --no-install-recommends curl ca-certificates libjemalloc2 fontconfig && \
     rm -rf /var/lib/apt/lists/*
