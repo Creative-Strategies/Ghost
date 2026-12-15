@@ -28,7 +28,7 @@ jobs:
           docker run --rm -e NODE_ENV=testing ghost-check sh -ec '
             test ! -d "$BUN_INSTALL/install/cache"
             bun run test:unit test/unit/ready.test.js test/unit/server/services/auth/session/oauth-service.test.js test/unit/server/services/portal-notes.test.js test/unit/server/data/migrations/file-order.test.js
-            bunx --no-install vitest run -c vitest.config.db.ts --maxWorkers=1 test/e2e-api/admin/staff-oauth.test.js test/e2e-api/admin/portal-notes.test.js test/integration/importer/portal-notes.test.js
+            bunx --no-install vitest run -c vitest.config.db.ts --maxWorkers=1 test/e2e-api/admin/staff-oauth.test.js test/e2e-api/admin/staff-web-preview.test.js test/e2e-api/admin/portal-notes.test.js test/integration/importer/portal-notes.test.js
           '
 
   editor:
@@ -51,4 +51,4 @@ jobs:
       - run: bunx --no-install nx run @tryghost/admin-x-framework:build
       - name: Check publishing and sign-in in Chrome
         working-directory: ghost/admin
-        run: bunx --no-install ember test --filter='Atlas Notes|staff OAuth sign-in'
+        run: bunx --no-install ember test --filter='Atlas Notes|staff OAuth sign-in|Post preview'

@@ -5,6 +5,7 @@ const auth = require('../../../../services/auth');
 const apiMw = require('../../middleware');
 const mw = require('./middleware');
 const labs = require('../../../../../shared/labs');
+const staffWebPreview = require('./staff-web-preview');
 
 const shared = require('../../../shared');
 
@@ -25,6 +26,9 @@ module.exports = function apiRoutes() {
 
     // ## Ghost Explore
     router.get('/explore', mw.authAdminApi, http(api.explore.read));
+
+    // Staff-only HTML on the same admin origin; the public headless redirect is unchanged.
+    router.get('/:resource(posts|pages)/:id/web-preview', mw.authAdminApi, staffWebPreview);
 
     // ## Posts
     router.get('/posts', mw.authAdminApi, http(api.posts.browse));
