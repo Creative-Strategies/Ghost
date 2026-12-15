@@ -27,7 +27,7 @@ describe('Acceptance: Post preview', function () {
     };
 
     it('uses the same-origin staff route in headless mode', async function () {
-        this.server.db.configs.update(1, {headless: {enabled: true}});
+        this.server.db.configs.update(1, {staffWebPreview: true});
         await openPreviewModal.call(this);
 
         const frame = find('iframe[title="Desktop browser post preview"]');

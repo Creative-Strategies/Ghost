@@ -26,6 +26,7 @@ module.exports = {
             'security',
             'exploreTestimonialsUrl',
             'portalNotes',
+            'staffWebPreview',
             'featurebase'
         ];
 

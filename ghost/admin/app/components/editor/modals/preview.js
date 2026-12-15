@@ -56,7 +56,7 @@ export default class EditorPostPreviewModal extends Component {
     }
 
     get isStaffWebPreview() {
-        return this.config.headless?.enabled === true;
+        return this.config.staffWebPreview === true;
     }
 
     get browserPreviewUrl() {

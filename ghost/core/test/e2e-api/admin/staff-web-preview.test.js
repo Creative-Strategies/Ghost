@@ -38,6 +38,8 @@ describe('Staff-only headless Web previews', function () {
 
     it('renders the saved post and page only inside a private sandbox, without changing draft status', async function () {
         configUtils.set('headless:enabled', true);
+        const config = await agent.get('config/').expectStatus(200);
+        assert.equal(config.body.config.staffWebPreview, true);
         for (const [resource, draft] of [['posts', post], ['pages', page]]) {
             const result = await agent.get(`${resource}/${draft.id}/web-preview/?member_status=free`).expectStatus(200);
             assert.match(result.headers['content-type'], /^text\/html/);
@@ -82,6 +84,8 @@ describe('Staff-only headless Web previews', function () {
 
     it('leaves non-headless sites alone and rejects malformed preview segments', async function () {
         configUtils.set('headless:enabled', false);
+        const config = await agent.get('config/').expectStatus(200);
+        assert.equal(config.body.config.staffWebPreview, undefined);
         await agent.get(`posts/${post.id}/web-preview/`).expectStatus(404);
         configUtils.set('headless:enabled', true);
         await agent.get(`posts/${post.id}/web-preview/?member_status=unrecognized`).expectStatus(404);
