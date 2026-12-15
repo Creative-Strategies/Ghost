@@ -381,6 +381,14 @@ export default class S3Storage extends StorageBase {
         }
     }
 
+    previewPathForUrl(url: string): string | undefined {
+        try {
+            return this.urlToPath(url);
+        } catch {
+            // Not an upload under this adapter's configured CDN and tenant.
+        }
+    }
+
     async readLimited({path: relativePath, maxBytes}: {path: string; maxBytes: number}): Promise<Buffer | null> {
         const result = await this.client.send(new GetObjectCommand({
             Bucket: this.bucket,

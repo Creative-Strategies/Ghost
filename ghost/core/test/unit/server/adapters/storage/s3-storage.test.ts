@@ -510,7 +510,11 @@ describe('S3Storage', function () {
         const bytes = Buffer.from('img');
         const download = sinon.stub().resolves(bytes);
         sendStub.resolves({Body: {transformToByteArray: download}, ContentRange: 'bytes 0-2/3', ContentLength: 3});
-        assert.deepEqual(await storage.readLimited({path: '2026/12/sample.png', maxBytes: 4}), bytes);
+        const key = storage.previewPathForUrl('https://cdn.example.com/configurable/prefix/content/files/2026/12/sample.png');
+        assert.equal(key, '2026/12/sample.png');
+        assert.equal(storage.previewPathForUrl('https://cdn.example.com/wrong-tenant/content/files/2026/12/sample.png'), undefined);
+        assert.equal(storage.previewPathForUrl('https://third-party.example.com/configurable/prefix/content/files/2026/12/sample.png'), undefined);
+        assert.deepEqual(await storage.readLimited({path: key, maxBytes: 4}), bytes);
         assert.ok(sendStub.firstCall.args[0] instanceof GetObjectCommand);
         assert.equal(sendStub.firstCall.args[0].input.Range, 'bytes=0-3');
         assert.equal(sendStub.firstCall.args[0].input.Key, 'configurable/prefix/content/files/2026/12/sample.png');

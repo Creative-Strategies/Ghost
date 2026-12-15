@@ -4,6 +4,7 @@ const path = require('node:path');
 const ghostConfig = require('../../../core/shared/config');
 const urlUtils = require('../../../core/shared/url-utils');
 const storage = require('../../../core/server/adapters/storage');
+const sinon = require('sinon');
 const {agentProvider, fixtureManager, configUtils, mockManager} = require('../../utils/e2e-framework');
 
 describe('Staff-only headless Web previews', function () {
@@ -92,6 +93,37 @@ describe('Staff-only headless Web previews', function () {
         assert.match(result.text, /alt="CDN upload"/);
         assert.equal((result.text.match(/src="data:image\/png;base64,/g) || []).length, 2);
         assert.doesNotMatch(result.text, /Wrong path|External image|Wrong bytes|Too large|Author supplied data|\.invalid/);
+    });
+
+    it('renders adapter CDN keys without a global image URL and keeps looking after missing files', async function () {
+        configUtils.set('headless:enabled', true);
+        const uploads = 'https://s3-cdn.example.invalid/tenant-a/content/images/';
+        const pixels = await readFile(path.resolve(__dirname, '../../utils/fixtures/images/ghost-logo.png'));
+        const {body} = await agent.post('posts/?source=html').body({
+            posts: [{
+                title: 'Storage adapter preview', status: 'draft',
+                html: [
+                    ...Array.from({length: 22}, (_, i) => `<img src="${uploads}missing-${i}.png">`),
+                    `<img src="${uploads}2026/12/good.png" alt="Adapter upload">`,
+                    '<img src="https://s3-cdn.example.invalid/tenant-b/content/images/2026/12/good.png" alt="Different tenant">'
+                ].join('')
+            }]
+        }).expectStatus(201);
+        const readLimited = sinon.stub().resolves(null);
+        readLimited.withArgs(sinon.match({path: '2026/12/good.png'})).resolves(pixels);
+        const stub = sinon.stub(storage, 'getStorage');
+        stub.withArgs('images').returns({
+            readLimited,
+            previewPathForUrl: url => url.startsWith(uploads) ? url.slice(uploads.length) : undefined
+        });
+        try {
+            const result = await agent.get(`posts/${body.posts[0].id}/web-preview/`).expectStatus(200);
+            assert.match(result.text, /alt="Adapter upload"/);
+            assert.doesNotMatch(result.text, /Different tenant|\.invalid/);
+            assert.equal(readLimited.callCount, 23);
+        } finally {
+            stub.restore();
+        }
     });
 
     it('denies logged-out, token-only, and unrelated contributor requests', async function () {

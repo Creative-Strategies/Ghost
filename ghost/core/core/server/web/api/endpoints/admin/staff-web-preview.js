@@ -15,10 +15,11 @@ function escapeText(value) {
 
 const previewImageTypes = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif']);
 const maxImageCount = 20;
+const maxImageCandidates = 40;
 const maxImageBytes = 6 * 1024 * 1024;
 const maxTotalImageBytes = 12 * 1024 * 1024;
 
-function storagePathForImage(raw, siteImages, imageBases) {
+function storagePathForImage(raw, siteImages, imageBases, adapter) {
     if (!raw || !/^(?:https?:\/\/|\/)/i.test(raw)) {
         return;
     }
@@ -27,12 +28,17 @@ function storagePathForImage(raw, siteImages, imageBases) {
         if (url.username || url.password || /%(?:2f|5c|2e|25)/i.test(url.pathname)) {
             return;
         }
+        let adapterPath;
+        if (typeof adapter.previewPathForUrl === 'function') {
+            // The storage adapter knows its CDN, tenant and storage namespace.
+            adapterPath = adapter.previewPathForUrl(url.origin + url.pathname);
+        }
         const base = imageBases.find(candidate => url.origin === candidate.origin &&
             url.pathname.startsWith(candidate.pathname));
-        if (!base) {
+        if (!adapterPath && !base) {
             return;
         }
-        const relativePath = decodeURIComponent(url.pathname.slice(base.pathname.length));
+        const relativePath = decodeURIComponent(adapterPath ?? url.pathname.slice(base.pathname.length));
         if (relativePath.length <= 1024 && !/[\\\p{Cc}]/u.test(relativePath) &&
             relativePath.split('/').every(part => part && part !== '.' && part !== '..')) {
             return relativePath;
@@ -74,22 +80,25 @@ async function renderImages(body) {
     // Only paths under Ghost's configured upload prefixes are recognized.
     // The adapter reads those keys; neither the server nor browser follows draft URLs.
     const keys = new Set();
-    const keyFor = raw => storagePathForImage(raw, siteImages, imageBases);
+    let adapter;
+    const keyFor = (raw) => {
+        adapter ??= storage.getStorage('images');
+        return storagePathForImage(raw, siteImages, imageBases, adapter);
+    };
     sanitizePreview(body, (raw) => {
         const key = keyFor(raw);
-        if (key && keys.size < maxImageCount) {
+        if (key && keys.size < maxImageCandidates) {
             keys.add(key);
         }
     });
     const images = new Map();
     if (keys.size) {
-        const adapter = storage.getStorage('images');
         if (typeof adapter.readLimited === 'function') {
             const {fileTypeFromBuffer} = await import('file-type');
             let budget = maxTotalImageBytes;
             for (const key of keys) {
                 const limit = Math.min(budget, maxImageBytes);
-                if (!limit) {
+                if (!limit || images.size >= maxImageCount) {
                     break;
                 }
                 try {
