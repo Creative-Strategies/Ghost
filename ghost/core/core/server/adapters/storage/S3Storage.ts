@@ -381,6 +381,31 @@ export default class S3Storage extends StorageBase {
         }
     }
 
+    previewPathForUrl(url: string): string | undefined {
+        try {
+            return this.urlToPath(url);
+        } catch {
+            // Not an upload under this adapter's configured CDN and tenant.
+        }
+    }
+
+    async readLimited({path: relativePath, maxBytes}: {path: string; maxBytes: number}): Promise<Buffer | null> {
+        const result = await this.client.send(new GetObjectCommand({
+            Bucket: this.bucket,
+            Key: this.buildKey(relativePath),
+            Range: `bytes=0-${maxBytes - 1}`
+        }));
+        const totalLength = Number(result.ContentRange?.match(/\/(\d+)$/)?.[1] ?? result.ContentLength);
+        if (!result.Body || !Number.isSafeInteger(totalLength) || !totalLength || totalLength > maxBytes) {
+            if (result.Body && 'destroy' in result.Body) {
+                result.Body.destroy();
+            }
+            return null;
+        }
+        const bytes = await result.Body.transformToByteArray();
+        return bytes.length === totalLength ? Buffer.from(bytes) : null;
+    }
+
     /**
      * Reads an object's bytes from S3. Used by image dimension lookups, which
      * fall back to reading from storage for images served via the CDN.

@@ -54,8 +54,8 @@
                         <GhTaskButton
                             @task={{this.copyPreviewUrlTask}}
                             @idleIcon="copy"
-                            @buttonText="Copy preview link"
-                            @runningText="Copy preview link"
+                            @buttonText={{if this.isStaffWebPreview "Copy staff preview link" "Copy preview link"}}
+                            @runningText={{if this.isStaffWebPreview "Copy staff preview link" "Copy preview link"}}
                             @successText="Copied"
                             @successClass=""
                             @class="gh-btn gh-btn-icon gh-btn-preview gh-post-copy-url"
@@ -102,6 +102,7 @@
             {{#if (or isContributor (not @data.publishOptions.post.isPost) (eq this.previewFormat "browser"))}}
                 <Editor::Modals::Preview::Browser
                     @previewUrl={{this.browserPreviewUrl}}
+                    @staffPreview={{this.isStaffWebPreview}}
                     @skipAnimation={{this.skipAnimation}}
                     @mobile={{eq this.previewSize "mobile"}}
                     @closeModal={{@close}}

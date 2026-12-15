@@ -84,6 +84,7 @@ module.exports = function getConfigProperties() {
         signupForm: config.get('signupForm'),
         security: config.get('security'),
         ...(require('../portal-notes').enabled() ? {portalNotes: true} : {}),
+        ...(config.get('headless:enabled') === true ? {staffWebPreview: true} : {}),
         headless: getHeadlessConfig()
     };
 

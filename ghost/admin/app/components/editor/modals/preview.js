@@ -1,12 +1,15 @@
 import Component from '@glimmer/component';
 import copyTextToClipboard from 'ghost-admin/utils/copy-text-to-clipboard';
 import {action} from '@ember/object';
+import {inject} from 'ghost-admin/decorators/inject';
 import {inject as service} from '@ember/service';
 import {task} from 'ember-concurrency';
 import {tracked} from '@glimmer/tracking';
 
 export default class EditorPostPreviewModal extends Component {
+    @inject config;
     @service dropdown;
+    @service ghostPaths;
     @service settings;
     @service session;
 
@@ -52,8 +55,18 @@ export default class EditorPostPreviewModal extends Component {
         return this.args.data.skipAnimation || this.isChangingTab;
     }
 
+    get isStaffWebPreview() {
+        return this.config.staffWebPreview === true;
+    }
+
     get browserPreviewUrl() {
-        const url = new URL(this.args.data.publishOptions.post.previewUrl);
+        const {post} = this.args.data.publishOptions;
+        if (this.isStaffWebPreview && !post.id) {
+            return 'about:blank';
+        }
+        const url = this.isStaffWebPreview
+            ? new URL(this.ghostPaths.url.api(post.isPost ? 'posts' : 'pages', post.id, 'web-preview'), window.location.origin)
+            : new URL(post.previewUrl);
         url.searchParams.set('member_status', this.previewAsSegment);
         return url.toString();
     }

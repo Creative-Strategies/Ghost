@@ -26,6 +26,18 @@ describe('Acceptance: Post preview', function () {
         await click('[data-test-button="publish-preview"]');
     };
 
+    it('uses the same-origin staff route in headless mode', async function () {
+        this.server.db.configs.update(1, {staffWebPreview: true});
+        await openPreviewModal.call(this);
+
+        const frame = find('iframe[title="Desktop browser post preview"]');
+        const url = new URL(frame.src);
+        expect(url.origin).to.equal(window.location.origin);
+        expect(url.pathname).to.match(/\/ghost\/api\/admin\/posts\/[^/]+\/web-preview\/$/);
+        expect(url.searchParams.get('member_status')).to.equal('free');
+        expect(frame.hasAttribute('sandbox')).to.be.true;
+    });
+
     it('uses correct member status for new tab preview link', async function () {
         await openPreviewModal.call(this);
 

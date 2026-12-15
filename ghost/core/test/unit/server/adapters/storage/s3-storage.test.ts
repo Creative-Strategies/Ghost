@@ -5,6 +5,7 @@ import path from 'path';
 import {Readable} from 'stream';
 import {
     DeleteObjectCommand,
+    GetObjectCommand,
     NotFound,
     PutObjectCommand,
     CreateMultipartUploadCommand,
@@ -502,6 +503,28 @@ describe('S3Storage', function () {
         const command = sendStub.firstCall.args[0] as InstanceType<typeof GetObjectCmd>;
         assert.equal(command.input.Bucket, 'test-bucket');
         assert.equal(command.input.Key, 'configurable/prefix/content/files/2024/06/image.jpg');
+    });
+
+    it('reads a bounded image using a range on the configured storage key', async function () {
+        const {storage, sendStub} = createStorage();
+        const bytes = Buffer.from('img');
+        const download = sinon.stub().resolves(bytes);
+        sendStub.resolves({Body: {transformToByteArray: download}, ContentRange: 'bytes 0-2/3', ContentLength: 3});
+        const key = storage.previewPathForUrl('https://cdn.example.com/configurable/prefix/content/files/2026/12/sample.png');
+        assert.equal(key, '2026/12/sample.png');
+        assert.equal(storage.previewPathForUrl('https://cdn.example.com/wrong-tenant/content/files/2026/12/sample.png'), undefined);
+        assert.equal(storage.previewPathForUrl('https://third-party.example.com/configurable/prefix/content/files/2026/12/sample.png'), undefined);
+        assert.deepEqual(await storage.readLimited({path: key, maxBytes: 4}), bytes);
+        assert.ok(sendStub.firstCall.args[0] instanceof GetObjectCommand);
+        assert.equal(sendStub.firstCall.args[0].input.Range, 'bytes=0-3');
+        assert.equal(sendStub.firstCall.args[0].input.Key, 'configurable/prefix/content/files/2026/12/sample.png');
+
+        download.resetHistory();
+        const destroy = sinon.stub();
+        sendStub.resolves({Body: {transformToByteArray: download, destroy}, ContentRange: 'bytes 0-3/10', ContentLength: 4});
+        assert.equal(await storage.readLimited({path: '2026/12/over.png', maxBytes: 4}), null);
+        sinon.assert.notCalled(download);
+        sinon.assert.calledOnce(destroy);
     });
 
     it('read() throws NotFoundError when the object is missing', async function () {

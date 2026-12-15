@@ -3,6 +3,7 @@
 const serveStatic = require('../../../shared/express').static;
 
 const fs = require('fs-extra');
+const {open} = require('node:fs/promises');
 const path = require('path');
 const tpl = require('@tryghost/tpl');
 const errors = require('@tryghost/errors');
@@ -289,6 +290,22 @@ class LocalStorageBase extends StorageBase {
      *
      * @param options
      */
+    async readLimited({path: relativePath, maxBytes}) {
+        const normalized = this._normalizeStorageRelativePath(relativePath);
+        const handle = await open(path.join(this.storagePath, normalized), 'r');
+        try {
+            const stats = await handle.stat();
+            if (!stats.isFile() || !stats.size || stats.size > maxBytes) {
+                return null;
+            }
+            const buffer = Buffer.alloc(stats.size);
+            const {bytesRead} = await handle.read(buffer, 0, buffer.length, 0);
+            return bytesRead === stats.size ? buffer : null;
+        } finally {
+            await handle.close();
+        }
+    }
+
     async read(options) {
         options = options || {};
 
