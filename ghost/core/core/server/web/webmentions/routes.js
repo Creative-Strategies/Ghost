@@ -18,7 +18,7 @@ module.exports = function apiRoutes() {
     router.use(shared.middleware.brute.webmentionsLimiter);
 
     // Webmentions
-    router.post('/receive', bodyParser.urlencoded({extended: true, limit: '5mb'}), http(api.mentions.receive));
+    router.post('/receive', bodyParser.urlencoded({extended: true, limit: '100kb'}), http(api.mentions.receive));
 
     return router;
 };

@@ -267,6 +267,8 @@ module.exports = function (Bookshelf) {
             const model = this.forge({id: id});
 
             data = this.filterData(data);
+            // The update target comes from options.id.
+            delete data.id;
 
             // @NOTE: The API layer decides if this option is allowed
             if (options.filter) {

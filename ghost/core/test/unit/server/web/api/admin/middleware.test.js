@@ -4,7 +4,7 @@ const request = require('supertest');
 // Module under test
 const middleware = require('../../../../../../core/server/web/api/endpoints/admin/middleware');
 
-const tokenPermissionCheck = middleware.authAdminApi[middleware.authAdminApi.length - 1];
+const tokenPermissionCheck = middleware.authAdminApi.find(handler => handler.name === 'tokenPermissionCheck');
 
 const createApiKey = (userId) => {
     return {

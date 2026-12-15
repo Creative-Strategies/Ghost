@@ -298,7 +298,7 @@ module.exports = function apiRoutes() {
 
     // ## Sessions
     // We don't need auth when creating a new session (logging in)
-    router.post('/session',
+    router.post('/session', mw.parseAnonymousBody,
         shared.middleware.brute.globalBlock,
         shared.middleware.brute.userLogin,
         http(api.session.add)
@@ -306,26 +306,26 @@ module.exports = function apiRoutes() {
     router.get('/session/oauth/start', shared.middleware.brute.globalBlock, http(api.session.startOAuth));
     router.get('/session/oauth/callback', http(api.session.completeOAuth));
     router.delete('/session', mw.authAdminApi, http(api.session.delete));
-    router.post('/session/verify', shared.middleware.brute.sendVerificationCode, http(api.session.sendVerification));
-    router.put('/session/verify', shared.middleware.brute.userVerification, http(api.session.verify));
+    router.post('/session/verify', mw.parseAnonymousBody, shared.middleware.brute.sendVerificationCode, http(api.session.sendVerification));
+    router.put('/session/verify', mw.parseAnonymousBody, shared.middleware.brute.userVerification, http(api.session.verify));
 
     // ## Identity
     router.get('/identities', mw.authAdminApi, http(api.identities.read));
 
     // ## Authentication
-    router.post('/authentication/password_reset',
+    router.post('/authentication/password_reset', mw.parseAnonymousBody,
         shared.middleware.brute.globalReset,
         shared.middleware.brute.userReset,
         http(api.authentication.generateResetToken)
     );
-    router.put('/authentication/password_reset',
+    router.put('/authentication/password_reset', mw.parseAnonymousBody,
         shared.middleware.brute.globalBlock,
         auth.session.initSession,
         http(api.authentication.resetPassword)
     );
-    router.post('/authentication/invitation', http(api.authentication.acceptInvitation));
+    router.post('/authentication/invitation', mw.parseAnonymousBody, http(api.authentication.acceptInvitation));
     router.get('/authentication/invitation', http(api.authentication.isInvitation));
-    router.post('/authentication/setup', http(api.authentication.setup));
+    router.post('/authentication/setup', mw.parseAnonymousBody, http(api.authentication.setup));
     router.put('/authentication/setup', mw.authAdminApi, http(api.authentication.updateSetup));
     router.get('/authentication/setup', http(api.authentication.isSetup));
     router.post('/authentication/reset', mw.authAdminApi, http(api.authentication.reset));

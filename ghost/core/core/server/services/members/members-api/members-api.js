@@ -234,7 +234,7 @@ module.exports = function MembersAPI({
     async function sendEmailWithMagicLink({email, requestedType, tokenData, options = {forceEmailType: false}, referrer = null, includeOTC = false}) {
         let type = requestedType;
         if (!options.forceEmailType) {
-            const member = await users.get({email});
+            const member = await users.getByEmail(email);
             if (member) {
                 type = 'signin';
             } else if (type !== 'subscribe') {
@@ -286,6 +286,10 @@ module.exports = function MembersAPI({
             return getMemberIdentityData(member.email);
         }
 
+        if (await users.get({email})) {
+            return null;
+        }
+
         // Note: old tokens can still have a missing type (we can remove this after a couple of weeks)
         if (type && !['signup', 'subscribe'].includes(type)) {
             // Don't allow sign up
@@ -324,7 +328,9 @@ module.exports = function MembersAPI({
     }
 
     async function getMemberIdentityData(email) {
-        return memberBREADService.read({email});
+        const {isSameEmailAddress} = require('./utils/same-email-address');
+        const member = await memberBREADService.read({email});
+        return member && isSameEmailAddress(member.email, email) ? member : null;
     }
 
     async function getMemberIdentityDataFromTransientId(transientId) {
@@ -371,7 +377,7 @@ module.exports = function MembersAPI({
 
         // toJSON() is needed here otherwise users.update() will pick methods off
         // the model object rather than data and fail to edit correctly
-        const member = (await users.get({email})).toJSON();
+        const member = (await users.getByEmail(email))?.toJSON();
 
         if (!member) {
             throw new errors.NotFoundError({

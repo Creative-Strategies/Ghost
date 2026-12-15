@@ -46,7 +46,7 @@ module.exports = function setupMembersApp() {
         middleware.getMemberNewsletters
     );
     membersApp.put('/api/member/newsletters',
-        bodyParser.json({limit: '50mb'}),
+        bodyParser.json({limit: '100kb'}),
         middleware.authMemberByUuid,
         middleware.updateMemberNewsletters
     );
@@ -60,8 +60,8 @@ module.exports = function setupMembersApp() {
         membersApp.get('/api/member', middleware.getMemberData);
     }
 
-    membersApp.put('/api/member', bodyParser.json({limit: '50mb'}), middleware.updateMemberData);
-    membersApp.post('/api/member/email', bodyParser.json({limit: '50mb'}), (req, res, next) => membersService.api.middleware.updateEmailAddress(req, res, next));
+    membersApp.put('/api/member', bodyParser.json({limit: '100kb'}), middleware.updateMemberData);
+    membersApp.post('/api/member/email', bodyParser.json({limit: '100kb'}), (req, res, next) => membersService.api.middleware.updateEmailAddress(req, res, next));
 
     // Member offers (retention etc.)
     membersApp.post('/api/member/offers', bodyParser.json(), function lazyGetMemberOffersMw(req, res, next) {
@@ -73,7 +73,7 @@ module.exports = function setupMembersApp() {
 
     // Manage session
     membersApp.get('/api/session', middleware.getIdentityToken);
-    membersApp.delete('/api/session', bodyParser.json({limit: '5mb'}), middleware.deleteSession);
+    membersApp.delete('/api/session', bodyParser.json({limit: '100kb'}), middleware.deleteSession);
 
     membersApp.get('/api/entitlements', middleware.getEntitlementToken);
     membersApp.get('/api/integrity-token', middleware.createIntegrityToken);
@@ -130,7 +130,7 @@ module.exports = function setupMembersApp() {
     // Feedback
     membersApp.post(
         '/api/feedback',
-        bodyParser.json({limit: '50mb'}),
+        bodyParser.json({limit: '100kb'}),
         middleware.loadMemberSession,
         middleware.authMemberByUuid,
         http(api.feedbackMembers.add)
@@ -151,7 +151,7 @@ module.exports = function setupMembersApp() {
     );
     membersApp.post(
         '/api/gifts/:token/redeem',
-        bodyParser.json({limit: '50mb'}),
+        bodyParser.json({limit: '100kb'}),
         middleware.loadMemberSession,
         http(api.giftsMembers.redeem)
     );

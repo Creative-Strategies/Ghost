@@ -18,7 +18,7 @@ module.exports = function setupApiApp() {
     // API middleware
 
     // @NOTE: req.body is undefined if we don't use this parser, this can trouble if components rely on req.body being present
-    apiApp.use(bodyParser.json({limit: '50mb'}));
+    apiApp.use(bodyParser.json({limit: '100kb'}));
 
     // Query parsing
     apiApp.use(boolParser());

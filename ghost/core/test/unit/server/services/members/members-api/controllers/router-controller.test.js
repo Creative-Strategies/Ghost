@@ -227,7 +227,7 @@ describe('RouterController', function () {
                 decodeToken: sinon.stub().resolves({sub: 'member@example.com'})
             };
             const memberRepository = {
-                get: sinon.stub().resolves(member)
+                getByEmail: sinon.stub().resolves(member)
             };
             const routerController = new RouterController({
                 tiersService,
@@ -868,7 +868,7 @@ describe('RouterController', function () {
                     tiersService: paidTierService(),
                     tokenService: {decodeToken: sinon.stub().resolves({sub: 'member@example.com'})},
                     memberRepository: {
-                        get: sinon.stub().resolves({
+                        getByEmail: sinon.stub().resolves({
                             id: 'member_123',
                             get: sinon.stub().returns('paid'),
                             related: sinon.stub().returns({
@@ -1203,7 +1203,7 @@ describe('RouterController', function () {
                     decodeToken: sinon.stub().resolves({sub: 'test@example.com'})
                 },
                 memberRepository: {
-                    get: sinon.stub().resolves({
+                    getByEmail: sinon.stub().resolves({
                         email: 'test@example.com',
                         get: sinon.stub().returns('free'),
                         related: sinon.stub().returns({
@@ -1262,7 +1262,7 @@ describe('RouterController', function () {
                     decodeToken: sinon.stub().resolves({sub: 'test@example.com'})
                 },
                 memberRepository: {
-                    get: sinon.stub().resolves({
+                    getByEmail: sinon.stub().resolves({
                         email: 'test@example.com',
                         get: sinon.stub().returns('free'),
                         related: sinon.stub().returns({
@@ -1331,7 +1331,7 @@ describe('RouterController', function () {
                     getPublicKey: sinon.stub().returns('pk_test')
                 },
                 tokenService: {decodeToken: sinon.stub().resolves({sub: 'member@example.com'})},
-                memberRepository: {get: sinon.stub().resolves(memberStub)},
+                memberRepository: {getByEmail: sinon.stub().resolves(memberStub)},
                 urlUtils
             });
         }
@@ -1399,7 +1399,7 @@ describe('RouterController', function () {
                     getCustomerForMemberCheckoutSession: sinon.stub().resolves({id: 'cus_test'})
                 },
                 tokenService: {decodeToken: sinon.stub().resolves({sub: 'member@example.com'})},
-                memberRepository: {get: sinon.stub().resolves(memberStub)},
+                memberRepository: {getByEmail: sinon.stub().resolves(memberStub)},
                 settingsCache: {
                     get: sinon.stub().withArgs('stripe_billing_portal_configuration_id').returns(null)
                 },
@@ -1637,7 +1637,7 @@ describe('RouterController', function () {
                 };
                 sendEmailWithMagicLinkStub = sinon.stub().resolves({});
                 memberRepositoryStub = {
-                    get: sinon.stub().resolves({
+                    getByEmail: sinon.stub().resolves({
                         id: 'member_1'
                     })
                 };
@@ -2258,7 +2258,7 @@ describe('RouterController', function () {
             return new RouterController({
                 offersAPI: mockOffersAPI,
                 memberRepository: {
-                    get: sinon.stub().resolves(createMockMember(overrides.subscriptions || createMockSubscription()))
+                    getByEmail: sinon.stub().resolves(createMockMember(overrides.subscriptions || createMockSubscription()))
                 },
                 tokenService,
                 stripeAPIService: {configured: true},

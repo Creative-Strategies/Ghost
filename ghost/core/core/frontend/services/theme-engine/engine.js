@@ -15,14 +15,20 @@ instance.configure = function configure(partialsPath, themePath) {
         onCompile: function onCompile(exhbs, source) {
             return exhbs.handlebars.compile(source, {preventIndent: true});
         },
-        restrictLayoutsTo: themePath
+        restrictLayoutsTo: themePath,
+        maxAsyncDepth: 0
     };
 
     if (partialsPath) {
         hbsOptions.partialsDir.push(partialsPath);
     }
 
-    return instance.express4(hbsOptions);
+    const renderFile = instance.express4(hbsOptions);
+    // Templates only need the view path, not the services stored in Express settings.
+    return function render(filename, options, callback) {
+        const settings = {views: options.settings?.views};
+        return renderFile(filename, {...options, settings}, callback);
+    };
 };
 
 module.exports = instance;

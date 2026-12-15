@@ -32,7 +32,7 @@ module.exports = {
 
     add(apiConfig, frame) {
         debug('add');
-        frame.data.tags[0] = url.forTag(Object.assign({}, frame.data.tags[0]));
+        frame.data.tags[0] = url.forTag({...frame.data.tags[0]});
     },
 
     edit(apiConfig, frame) {

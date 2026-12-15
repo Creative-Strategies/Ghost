@@ -1,3 +1,6 @@
+const bodyParser = require('body-parser');
+const parseAuthenticatedBody = bodyParser.json({limit: '50mb'});
+module.exports.parseAnonymousBody = bodyParser.json({limit: '100kb'});
 const errors = require('@tryghost/errors');
 const tpl = require('@tryghost/tpl');
 const auth = require('../../../../services/auth');
@@ -108,7 +111,8 @@ module.exports.authAdminApi = [
     apiMw.cors,
     shared.middleware.urlRedirects.adminSSLAndHostRedirect,
     shared.middleware.prettyUrls,
-    tokenPermissionCheck
+    tokenPermissionCheck,
+    parseAuthenticatedBody
 ];
 
 /**
@@ -124,7 +128,8 @@ module.exports.authAdminApiWithUrl = [
     apiMw.cors,
     shared.middleware.urlRedirects.adminSSLAndHostRedirect,
     shared.middleware.prettyUrls,
-    tokenPermissionCheck
+    tokenPermissionCheck,
+    parseAuthenticatedBody
 ];
 
 /**

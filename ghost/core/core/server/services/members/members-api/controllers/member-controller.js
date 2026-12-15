@@ -58,8 +58,10 @@ module.exports = class MemberController {
         }
 
         let tokenData = {};
+        let memberId;
         try {
             const member = await this._memberRepository.getByToken(identity);
+            memberId = member.id;
             tokenData.oldEmail = member.get('email');
         } catch (err) {
             res.writeHead(401);
@@ -67,6 +69,11 @@ module.exports = class MemberController {
         }
 
         try {
+            const existing = await this._memberRepository.get({email});
+            if (existing && existing.id !== memberId) {
+                res.writeHead(201);
+                return res.end('Created.');
+            }
             await this._sendEmailWithMagicLink({email, tokenData, requestedType: 'updateEmail', options});
             res.writeHead(201);
             return res.end('Created.');

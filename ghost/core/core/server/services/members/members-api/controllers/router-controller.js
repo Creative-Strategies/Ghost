@@ -227,7 +227,7 @@ module.exports = class RouterController {
             return res.end('Unauthorized');
         }
 
-        const member = email ? await this._memberRepository.get({email}) : null;
+        const member = email ? await this._memberRepository.getByEmail(email) : null;
 
         if (!member) {
             res.writeHead(403);
@@ -297,7 +297,7 @@ module.exports = class RouterController {
             return res.end('Unauthorized');
         }
 
-        const member = email ? await this._memberRepository.get({email}) : null;
+        const member = email ? await this._memberRepository.getByEmail(email) : null;
 
         if (!member) {
             res.writeHead(403);
@@ -554,7 +554,7 @@ module.exports = class RouterController {
         /** @type {SignupContext} */
         let ghostSignupContext = (options.isAuthenticated && member) ? SIGNUP_CONTEXTS.ALREADY_AUTHENTICATED : SIGNUP_CONTEXTS.NEEDS_MAGIC_LINK_EMAIL;
 
-        if (!member && options.email) {
+        if (!member && !options.isAuthenticated && options.email) {
             // Create a signup link if there is no member with this email address
             options.successUrl = await this._magicLinkService.getMagicLink({
                 tokenData: {
@@ -582,7 +582,7 @@ module.exports = class RouterController {
                 // We don't want to create a duplicate subscription
                 if (!options.isAuthenticated && options.email) {
                     try {
-                        await this._sendEmailWithMagicLink({email: options.email, requestedType: 'signin'});
+                        await this._sendEmailWithMagicLink({email: member.get('email'), requestedType: 'signin'});
                     } catch (err) {
                         logging.warn(err);
                     }
@@ -726,13 +726,14 @@ module.exports = class RouterController {
                     const claims = await this._tokenService.decodeToken(identity);
                     const email = claims && claims.sub;
                     if (email) {
-                        member = await this._memberRepository.get({
-                            email
-                        }, {
+                        member = await this._memberRepository.getByEmail(email, {
                             withRelated: ['stripeCustomers', 'products']
                         });
-                        isAuthenticated = true;
                     }
+                    if (!member) {
+                        throw new UnauthorizedError({message: tpl(messages.signInRequired)});
+                    }
+                    isAuthenticated = true;
                 } catch (err) {
                     logging.error(err);
                     this._sentry?.captureException?.(err);
@@ -1055,7 +1056,7 @@ module.exports = class RouterController {
             includeOTC = true;
         }
 
-        const member = await this._memberRepository.get({email: normalizedEmail});
+        const member = await this._memberRepository.getByEmail(normalizedEmail);
 
         if (!member) {
             // Return a fake otcRef when OTC was requested so the response
@@ -1169,7 +1170,7 @@ module.exports = class RouterController {
         }
 
         // Get member with subscriptions
-        const member = await this._memberRepository.get({email}, {
+        const member = await this._memberRepository.getByEmail(email, {
             withRelated: [
                 'stripeSubscriptions',
                 'stripeSubscriptions.stripePrice',

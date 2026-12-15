@@ -32,7 +32,7 @@ function checkMemberCommenting(req, res, next) {
  */
 module.exports = function apiRoutes() {
     const router = express.Router('comment api');
-    router.use(bodyParser.json({limit: '50mb'}));
+    router.use(bodyParser.json({limit: '100kb'}));
 
     const countsCache = shared.middleware.cacheControl(
         'public',

@@ -354,12 +354,16 @@ module.exports = class MemberRepository {
         return await this._Member.findOne(data, options);
     }
 
+    async getByEmail(email, options) {
+        const {isSameEmailAddress} = require('../utils/same-email-address');
+        const member = await this._Member.findOne({email}, options);
+        return member && isSameEmailAddress(member.get('email'), email) ? member : null;
+    }
+
     async getByToken(token, options) {
         const data = await this.tokenService.decodeToken(token);
 
-        return this.get({
-            email: data.sub
-        }, options);
+        return this.getByEmail(data.sub, options);
     }
 
     _generateTransientId() {

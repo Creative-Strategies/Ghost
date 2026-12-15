@@ -314,11 +314,11 @@ module.exports = class CheckoutSessionEventService {
             if (shouldSkipSignupEmailWhenWelcomeEmailActive) {
                 const isPaidWelcomeEmailActive = await this.deps.isPaidWelcomeEmailActive();
                 if (!isPaidWelcomeEmailActive) {
-                    this.deps.sendSignupEmail(customer.email);
+                    this.deps.sendSignupEmail(member ? member.get('email') : customer.email);
                 }
             } else {
                 // Direct checkout flows do not have a pre-checkout sign-in path.
-                this.deps.sendSignupEmail(customer.email);
+                this.deps.sendSignupEmail(member ? member.get('email') : customer.email);
             }
         }
     }
