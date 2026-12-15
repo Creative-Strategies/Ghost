@@ -225,6 +225,7 @@ module.exports = class CheckoutSessionEventService {
             email: customer.email
         });
 
+        const signupEmail = member ? member.get('email') : customer.email;
         const checkoutType = _.get(session, 'metadata.checkoutType');
 
         if (!member) {
@@ -314,11 +315,11 @@ module.exports = class CheckoutSessionEventService {
             if (shouldSkipSignupEmailWhenWelcomeEmailActive) {
                 const isPaidWelcomeEmailActive = await this.deps.isPaidWelcomeEmailActive();
                 if (!isPaidWelcomeEmailActive) {
-                    this.deps.sendSignupEmail(member ? member.get('email') : customer.email);
+                    this.deps.sendSignupEmail(signupEmail);
                 }
             } else {
                 // Direct checkout flows do not have a pre-checkout sign-in path.
-                this.deps.sendSignupEmail(member ? member.get('email') : customer.email);
+                this.deps.sendSignupEmail(signupEmail);
             }
         }
     }

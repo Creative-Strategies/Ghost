@@ -743,6 +743,14 @@ describe('CheckoutSessionEventService', function () {
             sinon.assert.calledWith(memberRepository.get, {email: 'customer@example.com'});
         });
 
+        it('sends signup mail to the existing member address', async function () {
+            api.getCustomer.resolves(customer);
+            member.get.withArgs('email').returns('stored@example.com');
+            memberRepository.get.resolves(member);
+            await service.handleSubscriptionEvent(session);
+            sinon.assert.calledWith(sendSignupEmail, 'stored@example.com');
+        });
+
         it('should create new member if not found', async function () {
             api.getCustomer.resolves(customer);
             memberRepository.get.resolves(null);
