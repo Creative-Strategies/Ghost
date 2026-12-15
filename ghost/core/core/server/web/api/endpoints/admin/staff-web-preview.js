@@ -2,6 +2,8 @@ const config = require('../../../../../shared/config');
 const sanitizeHtml = require('sanitize-html');
 const api = require('../../../../api').endpoints;
 const permissions = require('../../../../services/permissions');
+const storage = require('../../../../adapters/storage');
+const urlUtils = require('../../../../../shared/url-utils');
 
 const memberStatuses = new Set(['anonymous', 'free', 'paid']);
 const resourceTypes = new Set(['posts', 'pages']);
@@ -11,36 +13,113 @@ function escapeText(value) {
     return String(value ?? '').replace(/[&<>]/g, (character) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'})[character]);
 }
 
-function previewImageUrl(raw, images) {
-    if (!raw) {
-        return undefined;
+const previewImageTypes = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif']);
+const maxImageCount = 20;
+const maxImageBytes = 6 * 1024 * 1024;
+const maxTotalImageBytes = 12 * 1024 * 1024;
+
+function storagePathForImage(raw, siteImages, imageBases) {
+    if (!raw || !/^(?:https?:\/\/|\/)/i.test(raw)) {
+        return;
     }
     try {
-        const url = new URL(raw, images);
-        if (url.origin === images.origin && url.pathname.startsWith(images.pathname) &&
-            !url.username && !url.password && !/%(?:2f|5c|2e|25)/i.test(url.pathname)) {
-            return url.href;
+        const url = new URL(raw, siteImages);
+        if (url.username || url.password || /%(?:2f|5c|2e|25)/i.test(url.pathname)) {
+            return;
+        }
+        const base = imageBases.find(candidate => url.origin === candidate.origin &&
+            url.pathname.startsWith(candidate.pathname));
+        if (!base) {
+            return;
+        }
+        const relativePath = decodeURIComponent(url.pathname.slice(base.pathname.length));
+        if (relativePath.length <= 1024 && !/[\\\p{Cc}]/u.test(relativePath) &&
+            relativePath.split('/').every(part => part && part !== '.' && part !== '..')) {
+            return relativePath;
         }
     } catch {
-        // Invalid sources are omitted rather than loaded in the staff document.
+        // Invalid sources are omitted.
     }
 }
 
-function renderPreview(title, body, images) {
-    const html = sanitizeHtml(body, {
+function sanitizePreview(body, resolveImage) {
+    return sanitizeHtml(body, {
         allowedTags: [...sanitizeHtml.defaults.allowedTags, 'img', 'del', 'ins', 'mark'],
         allowedAttributes: {
             img: ['src', 'alt', 'width', 'height'],
             td: ['colspan', 'rowspan'],
             th: ['colspan', 'rowspan', 'scope']
         },
+        allowedSchemesByTag: {img: ['data']},
         transformTags: {
             img(_tag, attributes) {
-                return {tagName: 'img', attribs: {...attributes, src: previewImageUrl(attributes.src, images) || ''}};
+                return {tagName: 'img', attribs: {...attributes, src: resolveImage(attributes.src) || ''}};
             }
         },
         exclusiveFilter: frame => frame.tag === 'img' && !frame.attribs.src
     });
+}
+
+async function renderImages(body) {
+    const siteImages = new URL(urlUtils.urlJoin(config.getSiteUrl(), urlUtils.STATIC_IMAGE_URL_PREFIX, '/'));
+    const imageBases = [siteImages];
+    const cdn = config.get('urls:image');
+    if (cdn) {
+        const base = new URL(urlUtils.urlJoin(cdn, '/'), siteImages);
+        if (['http:', 'https:'].includes(base.protocol) && !base.username && !base.password) {
+            imageBases.push(base);
+        }
+    }
+
+    // Only paths under Ghost's configured upload prefixes are recognized.
+    // The adapter reads those keys; neither the server nor browser follows draft URLs.
+    const keys = new Set();
+    const keyFor = raw => storagePathForImage(raw, siteImages, imageBases);
+    sanitizePreview(body, (raw) => {
+        const key = keyFor(raw);
+        if (key && keys.size < maxImageCount) {
+            keys.add(key);
+        }
+    });
+    const images = new Map();
+    if (keys.size) {
+        const adapter = storage.getStorage('images');
+        if (typeof adapter.readLimited === 'function') {
+            const {fileTypeFromBuffer} = await import('file-type');
+            let budget = maxTotalImageBytes;
+            for (const key of keys) {
+                const limit = Math.min(budget, maxImageBytes);
+                if (!limit) {
+                    break;
+                }
+                try {
+                    const bytes = await adapter.readLimited({path: key, maxBytes: limit});
+                    if (!bytes?.length || bytes.length > limit) {
+                        continue;
+                    }
+                    budget -= bytes.length;
+                    const type = await fileTypeFromBuffer(bytes);
+                    if (previewImageTypes.has(type?.mime)) {
+                        images.set(key, `data:${type.mime};base64,${bytes.toString('base64')}`);
+                    }
+                } catch {
+                    // A missing/unreadable attachment must not prevent previewing the text.
+                }
+            }
+        }
+    }
+    // Bound output even if a single large image is repeated in the draft.
+    let remaining = Math.ceil(maxTotalImageBytes * 4 / 3) + maxImageCount * 30;
+    return sanitizePreview(body, (raw) => {
+        const image = images.get(keyFor(raw));
+        if (image && image.length <= remaining) {
+            remaining -= image.length;
+            return image;
+        }
+    });
+}
+
+function renderPreview(title, html) {
     return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeText(title)}</title>
 <style>body{margin:0;color:#191919;background:#fff;font:1.05rem/1.65 system-ui,sans-serif}
@@ -96,20 +175,19 @@ module.exports = async function staffWebPreview(req, res, next) {
             return res.sendStatus(404);
         }
 
-        const admin = new URL(config.getAdminUrl() || config.getSiteUrl());
-        const images = new URL(`${admin.pathname.replace(/\/ghost\/?$/, '').replace(/\/$/, '')}/content/images/`, admin.origin);
-        // The preview is same-origin only, including when used as a document.
+        const html = await renderImages(preview.html || '');
+        // Images are embedded from Ghost storage, never loaded from another origin.
         res.removeHeader('Access-Control-Allow-Origin');
         res.removeHeader('Access-Control-Allow-Credentials');
         res.set({
             'Cache-Control': 'private, no-store',
-            'Content-Security-Policy': `sandbox; default-src 'none'; img-src ${images.href}; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`,
+            'Content-Security-Policy': `sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`,
             'Referrer-Policy': 'no-referrer',
             'X-Content-Type-Options': 'nosniff',
             'X-Frame-Options': 'SAMEORIGIN',
             'X-Robots-Tag': 'noindex, nofollow'
         });
-        return res.type('html').send(renderPreview(post.title, preview.html || '', images));
+        return res.type('html').send(renderPreview(post.title, html));
     } catch (error) {
         return next(error);
     }

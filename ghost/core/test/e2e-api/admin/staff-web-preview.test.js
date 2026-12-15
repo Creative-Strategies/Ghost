@@ -1,4 +1,9 @@
 const assert = require('node:assert/strict');
+const {readFile} = require('node:fs/promises');
+const path = require('node:path');
+const ghostConfig = require('../../../core/shared/config');
+const urlUtils = require('../../../core/shared/url-utils');
+const storage = require('../../../core/server/adapters/storage');
 const {agentProvider, fixtureManager, configUtils, mockManager} = require('../../utils/e2e-framework');
 
 describe('Staff-only headless Web previews', function () {
@@ -53,6 +58,40 @@ describe('Staff-only headless Web previews', function () {
             const saved = await agent.get(`${resource}/${draft.id}/`).expectStatus(200);
             assert.equal(saved.body[resource][0].status, 'draft');
         }
+    });
+
+    it('embeds uploads from the site and configured CDN without loading external images', async function () {
+        configUtils.set('headless:enabled', true);
+        const cdn = 'https://uploads.example.invalid/tenant/content/images';
+        configUtils.set('urls:image', cdn);
+        const site = urlUtils.urlJoin(ghostConfig.getSiteUrl(), urlUtils.STATIC_IMAGE_URL_PREFIX, '/');
+        const pixels = await readFile(path.resolve(__dirname, '../../utils/fixtures/images/ghost-logo.png'));
+        const adapter = storage.getStorage('images');
+        await adapter.saveRaw(pixels, 'preview-fixtures/site.png');
+        await adapter.saveRaw(pixels, 'preview-fixtures/cdn.png');
+        await adapter.saveRaw(Buffer.from('<html>Not an image</html>'), 'preview-fixtures/pretender.png');
+        await adapter.saveRaw(Buffer.alloc(6 * 1024 * 1024 + 1), 'preview-fixtures/oversize.png');
+        const {body} = await agent.post('posts/?source=html').body({
+            posts: [{
+                title: 'Images in staff preview', status: 'draft',
+                html: [
+                    `<img src="${site}preview-fixtures/site.png" alt="Site upload">`,
+                    `<img src="${cdn}/preview-fixtures/cdn.png" alt="CDN upload">`,
+                    `<img src="${cdn}-elsewhere/preview-fixtures/cdn.png" alt="Wrong path">`,
+                    '<img src="https://untrusted.example.invalid/content/images/preview-fixtures/site.png" alt="External image">',
+                    `<img src="${site}preview-fixtures/pretender.png" alt="Wrong bytes">`,
+                    `<img src="${site}preview-fixtures/oversize.png" alt="Too large">`,
+                    `<img src="data:image/png;base64,${pixels.toString('base64')}" alt="Author supplied data">`
+                ].join('')
+            }]
+        }).expectStatus(201);
+        const result = await agent.get(`posts/${body.posts[0].id}/web-preview/`).expectStatus(200);
+        assert.match(result.headers['content-security-policy'], /img-src data:;/);
+        assert.doesNotMatch(result.headers['content-security-policy'], /https?:/);
+        assert.match(result.text, /alt="Site upload"/);
+        assert.match(result.text, /alt="CDN upload"/);
+        assert.equal((result.text.match(/src="data:image\/png;base64,/g) || []).length, 2);
+        assert.doesNotMatch(result.text, /Wrong path|External image|Wrong bytes|Too large|Author supplied data|\.invalid/);
     });
 
     it('denies logged-out, token-only, and unrelated contributor requests', async function () {
