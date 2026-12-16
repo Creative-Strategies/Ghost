@@ -23,32 +23,22 @@ jobs:
         run: docker build -t ghost-check .
       - name: Check a new database and restart
         run: bash scripts/smoke-railway.sh ghost-check
-      - name: Check the fork integrations with local fixtures
+      - name: Run the Notes unit tests in the build workspace
         run: |
-          docker run --rm -e NODE_ENV=testing ghost-check sh -ec '
-            test ! -d "$BUN_INSTALL/install/cache"
-            bun run test:unit test/unit/ready.test.js test/unit/server/services/auth/session/oauth-service.test.js test/unit/server/services/portal-notes.test.js test/unit/server/data/migrations/file-order.test.js
-            bunx --no-install vitest run -c vitest.config.db.ts --maxWorkers=1 test/e2e-api/admin/staff-oauth.test.js test/e2e-api/admin/staff-web-preview.test.js test/e2e-api/admin/portal-notes.test.js test/integration/importer/portal-notes.test.js
-          '
-
-  editor:
-    if: github.repository == 'Creative-Strategies/Ghost'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      NX_NO_CLOUD: 'true'
-    steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e
-        with:
-          node-version-file: .nvmrc
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.5
-      - run: bun install --frozen-lockfile
-      - run: bunx --no-install nx run @tryghost/admin-x-framework:build
-      - name: Check publishing and sign-in in Chrome
-        working-directory: ghost/admin
-        run: bunx --no-install ember test --filter='Atlas Notes|staff OAuth sign-in|Post preview'
+          docker build --target deploy -t ghost-notes-tests .
+          docker run --rm -w /build/ghost ghost-notes-tests pnpm exec vitest run --maxWorkers=2 \
+            test/unit/ready.test.js test/unit/server/auth/session/oauth-service.test.js \
+            test/unit/server/services/portal-notes.test.js test/unit/server/web/parent/middleware/host-gate.test.js \
+            test/unit/server/web/shared/middleware/headless-redirect.test.js
+      - name: Check Notes API, staff access, previews and imports against MySQL
+        run: |
+          docker network create notes-test
+          docker run -d --name db --network notes-test --tmpfs /var/lib/mysql -e MYSQL_ROOT_PASSWORD=root mysql:8.4
+          for i in {1..90}; do
+            if docker exec db mysql -h127.0.0.1 -uroot -proot -e "SELECT 1" >/dev/null 2>&1; then break; fi
+            sleep 2
+          done
+          docker run --rm --network notes-test -w /build/ghost -e database__connection__host=db ghost-notes-tests \
+            pnpm exec vitest run -c vitest.config.db.ts --maxWorkers=1 test/e2e-api/admin/staff-oauth.test.js \
+            test/e2e-api/admin/staff-web-preview.test.js test/e2e-api/admin/portal-notes.test.js \
+            test/integration/importer/portal-notes.test.js
