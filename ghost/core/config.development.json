@@ -1,6 +1,0 @@
-{
-    "enableDeveloperExperiments": true,
-    "security": {
-        "staffDeviceVerification": false
-    }
-}

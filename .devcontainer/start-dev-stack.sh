@@ -3,9 +3,9 @@ set -euo pipefail
 
 cd /workspaces/Ghost
 
-# Skip if backend is already bound to port 2368 — avoids double-starting on
-# VS Code reload/re-attach. The subshell isolates bash's noisy
-# "connection refused" message on first run when nothing's listening yet.
+# Skip if the Admin dev server already holds port 2368 — avoids
+# double-starting on VS Code reload/re-attach. The subshell isolates bash's
+# noisy "connection refused" message on first run when nothing's listening yet.
 if (exec 3<>/dev/tcp/127.0.0.1/2368) 2>/dev/null; then
     echo "Ghost dev stack already running on :2368, skipping start."
     exit 0
@@ -13,24 +13,23 @@ fi
 
 echo "Starting Ghost dev stack..."
 
-# Append to log files (don't truncate) so previous crash tails survive a
-# restart and the user can still tail them for context.
-{ echo "=== $(date -Is) starting backend ==="; } >> /tmp/ghost-backend.log
-nohup bun run --filter ghost dev >> /tmp/ghost-backend.log 2>&1 &
+# Ghost's links and Admin origin check need the URL the browser uses, which in
+# Codespaces is the forwarded port's https address
+if [ -n "${CODESPACES:-}" ] && [ -n "${CODESPACE_NAME:-}" ]; then
+    export url="https://${CODESPACE_NAME}-2368.${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN:-app.github.dev}/"
+fi
+
+# Append to the log (don't truncate) so a previous crash's tail survives a
+# restart and the user can still tail it for context.
+{ echo "=== $(date -Is) starting pnpm dev ==="; } >> /tmp/ghost-dev.log
+nohup pnpm dev >> /tmp/ghost-dev.log 2>&1 &
 disown
 
-{ echo "=== $(date -Is) starting frontends ==="; } >> /tmp/ghost-frontends.log
-nohup bunx --no-install nx run-many -t dev \
-    --projects=@tryghost/admin,@tryghost/portal,@tryghost/comments-ui,@tryghost/signup-form,@tryghost/sodo-search,@tryghost/announcement-bar \
-    >> /tmp/ghost-frontends.log 2>&1 &
-disown
-
-cat <<'MSG'
+cat <<MSG
 Ghost dev stack starting in the background.
 
-  Backend log:  tail -f /tmp/ghost-backend.log
-  Frontend log: tail -f /tmp/ghost-frontends.log
-  Gateway:      http://localhost:2368/
+  Log:   tail -f /tmp/ghost-dev.log
+  Admin: ${url:-http://localhost:2368/}ghost/
 
-Give it ~30-60s, then open http://localhost:2368/ghost/ for admin.
+The first start builds Admin's dependencies, so give it a few minutes.
 MSG

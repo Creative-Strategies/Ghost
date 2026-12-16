@@ -1,18 +1,57 @@
 {
-    "$schema": "https://unpkg.com/knip@6/schema.json",
-    "ignoreWorkspaces": [
-        "ghost/admin"
-    ],
-    "ignore": [
-        "ghost/core/test/utils/fixtures/themes/**/assets/built/**"
-    ],
-    "workspaces": {
-        "ghost/core": {
-            "ignoreDependencies": [
-                "@slack/webhook",
-                "superagent",
-                "superagent-throttle"
-            ]
-        }
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "ignore": [
+    "ghost/test/utils/fixtures/themes/**/assets/built/**",
+    ".github/scripts/i18n-review/**"
+  ],
+  "ignoreBinaries": ["less", "change"],
+  "workspaces": {
+    ".": {
+      "vitest": {
+        "config": []
+      },
+      "ignoreDependencies": [
+        "lint-staged",
+        "secretlint",
+        "markdownlint-cli2",
+        "remark-cli",
+        "remark-validate-links"
+      ]
+    },
+    "ghost": {
+      "ignoreDependencies": ["cssnano", "mysql"],
+      "paths": {
+        "#support/*": ["../framework/support/src/*/index.ts"],
+        "#foundation/*": ["../framework/foundation/src/*/index.ts"]
+      }
+    },
+    "clients/admin": {
+      "entry": ["src/members/detail/map-data/generate-map.mjs"]
+    },
+    "clients/admin-x-framework": {
+      "entry": ["src/api/*.ts"]
+    },
+    "clients/comments-ui": {
+      "ignoreDependencies": ["eslint-plugin-tailwindcss"]
+    },
+    "clients/signup-form": {
+      "ignoreDependencies": ["eslint-plugin-tailwindcss"]
+    },
+    "e2e": {
+      "ignoreDependencies": ["@tryghost/checkout", "@tryghost/metafield-types"]
+    },
+    "koenig/koenig-lexical": {
+      "ignoreDependencies": ["@storybook/react", "prettier-plugin-organize-attributes"]
+    },
+    "packages/app-sdk": {
+      "ignoreDependencies": ["zod"]
+    },
+    "tools/gx": {
+      "entry": ["*.ts"],
+      "ignoreDependencies": ["@internal/cfg-oxlint", "@internal/scripts"]
+    },
+    "tools/scripts": {
+      "ignoreDependencies": ["@internal/cfg-oxlint"]
     }
+  }
 }

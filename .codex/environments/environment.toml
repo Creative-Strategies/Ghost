@@ -4,5 +4,5 @@ name = "Ghost"
 
 [setup]
 script = '''
-bun run setup
+pnpm bootstrap
 '''

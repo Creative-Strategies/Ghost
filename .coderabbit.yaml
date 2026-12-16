@@ -1,11 +1,366 @@
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
 reviews:
+  profile: quiet
+  merge_risk_instructions: |
+    Critical risk:
+    - Concrete evidence of severe impact: exploitable security holes, data loss/corruption, a broad outage, or immediate harm to multiple customers' businesses through broken payments, broken post publishing, rendering or sending newsletters, member login. Touching these systems alone is High, not Critical.
+
+    High risk:
+    - Database migrations, schema, backfills, indexes, constraints, execution/rollback; consider locks and existing data.
+    - Tinybird queries, pipes, endpoints, datasources, ingestion, especially materialized views: query fixes may not repair historical data.
+    - Stripe, Mailgun, Scheduling Adapater, or other external interactions: webhooks, retries, idempotency, timeouts, execution order.
+    - Boot/shutdown, service initialization/dependencies, readiness, job startup, interrupted-work recovery; startup work that writes, calls external services, sends or schedules while two Ghost processes start together.
+    - Authentication, sessions, staff permissions, paid/private content access.
+    - Who is charged, which members receive email, whether posts are published/sent.
+    - Email rendering: newsletter/automation templates, personalization, link rewriting, unsubscribe links, tracking pixels, HTML/plaintext, member-specific content/access. Reverting cannot correct sent emails.
+    - Large PRs combining multiple behavior changes across multiple domains or apps, especially coordinated deployment/rollback.
+    - Releases/deployment affecting published packages, CDN assets, production configuration or deployment gates.
+
+    Moderate risk:
+    - State-mutating queries, bulk updates/deletes, relation writes, transactions, locking order; consider concurrency and partial failure.
+    - Incidental loss/weakening of logging, Sentry, tracing, metrics or production observability.
+    - Read-only database queries, pagination or caching affecting results or large-site performance.
+    - Weakened regression tests, compatibility checks or CI gates without equivalent protection.
+
+    Low risk:
+    - Behavior-preserving JavaScript-to-TypeScript conversions and contained backend refactors: extraction, equivalent conditionals, deduplication.
+    - Internal renames; verified unused code/import removal, checking dynamic callers/exports.
+    - Test improvements, fixed clocks, seeded fixtures, isolation fixes preserving assertions/edge cases.
+    - Trivial frontend styling/copy (not email output); type corrections.
+
+    Minimal risk:
+    - No risk remains after review: e.g. docs/comment/formatting-only corrections without executable configuration or operational policy changes. Low examples can be Minimal when no residual risk remains; otherwise at least Low.
+
+    Changes in High-risk areas can be Low or Minimal only when review verifies that behavior is unchanged, including timing, ordering, failure handling, and recovery where relevant. Do not rely on the PR description alone.
+  request_changes_workflow: false
+  review_details: true
+  review_status: true
+  review_progress: true
   high_level_summary: false
   collapse_walkthrough: false
   changed_files_summary: false
   sequence_diagrams: false
   estimate_code_review_effort: false
   poem: false
+  auto_review:
+    enabled: true
+    drafts: false
+    ignore_usernames:
+      - app/tryghost-renovate
+      - dependabot[bot]
+  path_filters:
+    - '!**/dist/**'
+    - '!clients/**/build/**'
+    - '!ghost/**/build/**'
+    - '!koenig/**/build/**'
+    - '!packages/**/build/**'
+    - '!contracts/**/build/**'
+    - '!e2e/build/**'
+    - '!**/built/**'
+    - '!**/umd/**'
+    - '!**/coverage/**'
   pre_merge_checks:
     docstrings:
-      mode: "off"
+      mode: 'off'
+    custom_checks:
+      - name: 'Type-safe boundaries'
+        mode: 'warning'
+        instructions: |
+          Fail only if the PR:
+          - consumes boundary data (HTTP input, external API/SDK responses, env/config,
+            DB/filesystem reads, queue/webhook/event payloads) without validating it
+            first — Zod by default, another format only where an external contract
+            requires it; or
+          - introduces `any`, unchecked `as`, `@ts-nocheck`, or `@ts-ignore` to bypass
+            typing boundary data; or
+          - hand-writes a type duplicating a shape a Zod schema describes (use z.infer).
+          Never fail for: internal function/module calls (no runtime validation needed),
+          pre-existing JS files touched incidentally, tests, scripts, or config files.
+      - name: 'New files are TypeScript'
+        mode: 'error'
+        instructions: |
+          Fail if the PR adds a new .js/.jsx/.cjs/.mjs source file, unless it is: a DB
+          migration (ghost/core/server/data/migrations/), a tool/config file,
+          under tools/scripts/ or docker/, or generated/vendored code.
+          Modifying pre-existing JS files never fails this check.
+      - name: 'Tooling ownership'
+        mode: 'error'
+        instructions: |
+          Check that scripts, tools and shared configuration changed by this PR belong in
+          the right folder and work in their intended environment.
+
+          Check every changed path, including any folder named `scripts`, wherever it
+          appears—even inside hidden folders or newly added directories. Use
+          `tools/README.md` and the relevant folder README to decide placement:
+
+          - `tools/configs`: shared configuration and rules imported by development tools,
+            such as ESLint, TypeScript and Vite.
+          - `tools/scripts`: repository setup, checks, builds spanning multiple
+            workspaces, and releases. Use `ci/`, `build/` or `release/`; keep setup and
+            repair scripts at the root.
+          - `tools/gx`: contributor commands and their implementations, run
+            through `pnpm gx`.
+          - `ghost/scripts`: build and package the Ghost server, prepare release files, or
+            export Core policy from a source checkout.
+          - `ghost/bin`: commands shipped with Ghost that run against an installed
+            release.
+
+          Build, test and configuration helpers used only by one app or package can stay
+          beside it. Follow documented exceptions for tools that need a separate
+          installation environment. Creating a new `scripts` folder does not establish an
+          exception.
+
+          When a tool is needed through both gx and an installed release, keep both
+          entrypoints. Share the operation and option validation in Core; keep CLI output,
+          environment setup and cleanup in each entrypoint.
+
+          Check that moves preserve callers, relative paths, sparse checkouts, Docker/Nx
+          inputs and shipped paths. Bootstrap, repair and direct shutdown must work
+          without installed CLI dependencies. Installed commands must not depend on
+          private tooling workspaces or checkout-only loaders.
+
+          Preserve documented exceptions, including the shipped `ghost/scripts/prune.mts`
+          path, and keep tests and fixtures beside their owner.
+
+          Fail only when this PR introduces or worsens a concrete placement or execution
+          problem. Identify the file, its caller or runtime, and the required correction.
+          Otherwise pass. Do not request unrelated moves or repeat findings from automated
+          checks.
+      - name: 'Multi-process boot safety'
+        mode: 'error'
+        uses_linked_issues: false
+        instructions: |
+          One site can be served by two Ghost processes that share a database and
+          start at the same moment, in no fixed order. Check that startup work added
+          by this PR is correct when both processes run it at once.
+
+          Startup work is code that runs while Ghost starts:
+
+          - a step in `ghost/core/boot.js`;
+          - a `create` callback, `start` hook or boot-called extra passed to
+            `defineService`;
+          - the `init()` of a service that does not use `defineService`;
+          - a module `start` in `ghost/shared/**` or a `start*` function in
+            `ghost/bootstrap/**`;
+          - an adapter's start-up or a rebuild of scheduled work at boot, such as
+            `run()` or `rescheduleAll()`;
+          - a recurring job or timer scheduled at boot, and that job's handler;
+          - recovery of work an earlier process left unfinished;
+          - code those steps call, such as theme activation or webhook setup at boot.
+
+          Accepted protections: a write that is harmless when repeated; a row lock
+          taken before the read that decides what to write; a claim made in the same
+          transaction as the select; a key the external system dedupes on; a
+          recurring job whose handler is safe to run more than once at the same
+          time. The protection may sit in code the step calls, outside the diff.
+
+          Not a protection: a module variable or other in-memory flag, a check
+          followed by a separate write with no lock, or a switch meant to make one
+          process the only one that runs the step. A `backgroundJobs` key that turns
+          a job off for the whole site is fine, but is not a protection.
+
+          Never fail for: constructing objects, subscribing listeners, read-only
+          loading, moves, renames or TypeScript conversions that leave behaviour
+          unchanged, tests, or changes to existing startup work and job handlers
+          that add no new write, external call or schedule.
+
+          Fail only when this PR adds startup work that writes to the database,
+          calls an external service, sends email or webhooks, or adds or removes
+          scheduled work, and no accepted protection covers it. Identify the step,
+          what goes wrong with two processes, and the protection that fits.
+          Otherwise pass, including when neither the diff nor its callers show that
+          the code runs at startup.
+  path_instructions:
+    - path: '**/*'
+      instructions: |
+        Prioritise concrete correctness, security, data-integrity, compatibility,
+        and regression risks. Explain the failure mode and point to the affected
+        code. Do not report formatting, naming, import ordering, type errors, or
+        other findings already owned by configured static tools or failing GitHub
+        checks. Do not request speculative abstractions, broad refactors, generic
+        documentation, or tests unrelated to changed behaviour. For a move,
+        rename, TypeScript conversion, or explicitly behaviour-preserving refactor,
+        do not report pre-existing problems unless the diff introduces or worsens
+        them, makes them newly reachable, or prevents the stated transformation
+        from being correct. Treat nearby AGENTS.md files and mapped codebase
+        documentation as authoritative; do not enforce proposals, plans, or
+        historical guidance as current policy.
+    - path: '**/*.{ts,tsx,mts,cts}'
+      instructions: |
+        Review lens: "where does this data become trusted?"
+        - Boundary data (HTTP input, external API/SDK responses, env/config,
+          DB/filesystem reads, queue/webhook/event payloads) is `unknown` until
+          validated — Zod by default.
+        - Infer boundary types via z.infer/z.input; flag handwritten duplicates.
+        - Flag `any`, unchecked `as` on boundary data, `@ts-nocheck`, and unexplained
+          `@ts-ignore`/`@ts-expect-error`.
+        - Validated data stays trusted: don't request Zod on internal calls, and flag
+          redundant re-validation.
+        - ghost golden path: schema.ts owns Zod schemas + inferred types, with
+          codec/serializer modules at the edges (see core/server/services/gift-links).
+        - Looser typing in tests is fine unless it hides a real defect.
+    - path: '**/*.{js,jsx,cjs,mjs}'
+      instructions: |
+        New source files must be TypeScript: flag new JS files as a required change
+        unless exempt (DB migrations, tool/config files, tools/scripts/, docker/,
+        generated code).
+        Never request conversion of pre-existing JS files. If the PR substantially
+        reworks one (rewritten logic or significant new functions — not renames or
+        small fixes), you may leave ONE optional, non-blocking note for the whole PR
+        that those files are cheap TS-conversion candidates; skip minor changes and
+        exempt areas.
+        If the PR adds or changes a runtime boundary (parsing HTTP input, JSON, config,
+        external responses), suggest validating it — ideally with TS + Zod.
+    - path: 'ghost/core/server/api/**'
+      instructions: |
+        Review API contract semantics: authentication and permissions, validation at
+        untrusted boundaries, writable-field allowlists, accidental response-data
+        exposure, stable error codes/statuses, pagination/filter consistency, cache
+        invalidation, and compatibility with existing clients. Require tests only for
+        changed behaviour or a credible regression path. Do not repeat endpoint
+        complexity, filenames, typing, or other ESLint/schema failures.
+    - path: 'ghost/core/server/services/**'
+      instructions: |
+        Review new or changed service boundaries for explicit dependency ownership,
+        deterministic/idempotent initialisation, boot ordering, transaction and event
+        semantics, cache coherence, and restart/multi-instance safety. Two Ghost
+        processes can start together for one site: new work in a `create` callback,
+        `start` hook, `init()` or recurring job that writes, calls an external
+        service, sends or schedules must stay correct when both run it at once. New
+        standalone services default to TypeScript; extending an existing JavaScript
+        service is an accepted exception. Do not enforce unapproved repository, ORM,
+        or dependency-injection proposals as current architecture.
+    - path: 'ghost/core/boot.js'
+      instructions: |
+        Every step here runs in each Ghost process, and two can start together for
+        one site. Review an added step that writes, calls an external service, sends
+        or schedules for correctness when both processes run it at once. Do not
+        comment on a step that only constructs a service or calls its `init()`;
+        review that work in the service's files.
+    - path: 'ghost/core/server/data/{migrations,schema}/**'
+      instructions: |
+        Review migration safety beyond lint: schema and migration parity, existing-data
+        shape and volume, deploy/rollback compatibility, transaction and locking risk,
+        idempotency, export/integrity updates, and preservation of constraints/defaults.
+        Do not duplicate migration filename, loop, schema-field, or integrity-check CI.
+    - path: '{packages,contracts}/**'
+      instructions: |
+        Review package boundaries and production consumption: minimal explicit exports,
+        declared runtime dependencies, source-condition versus built-output parity,
+        copied runtime assets, ESM/NodeNext compatibility, and consumer-facing release
+        impact. Respect ghostPackage migration/exempt metadata and public/browser/test-
+        only exceptions. Do not repeat fields enforced by lint:packages or changeset CI.
+    - path: 'clients/{admin,activitypub,admin-x-framework,shade}/**/*.{ts,tsx}'
+      instructions: |
+        Review Admin UI for existing Shade reuse, correct component layer, semantic
+        tokens, and accessible interaction states. New UI that depends on backend
+        settings, endpoints, or config must feature-detect old backend support and cover
+        the not-yet-deployed backend case. Admin UI copy is not translated, so do not ask
+        for translations. Do not apply these rules to independent public UMD apps. Do not
+        repeat ESLint/Tailwind findings.
+    - path: 'clients/{portal,comments-ui,signup-form,sodo-search,announcement-bar}/**/*.{js,jsx,ts,tsx}'
+      instructions: |
+        These are independent public UMD/CDN surfaces, not embedded Shade apps. Review
+        backwards-compatible browser behaviour, bundle/runtime assumptions, accessible
+        recovery states, namespace-correct whole-sentence translations, and safe
+        handling of server-provided data. Do not request Shade adoption or Admin-only
+        Tailwind conventions.
+    - path: 'e2e/tests/**/*.ts'
+      instructions: |
+        Review semantic E2E quality that static checks miss: test the user-visible
+        integration at the lowest useful layer; prefer web-first assertions and
+        semantic locators; keep reusable interactions in page objects and assertions in
+        tests; avoid hard waits and networkidle; use factories and preserve isolation.
+        Per-file environment reuse is the default, so request per-test isolation only
+        for state-heavy cases that genuinely need it. A direct semantic locator is fine
+        for a small one-off assertion. Do not repeat Playwright ESLint or CI failures.
+    - path: 'e2e/helpers/**/*.ts'
+      instructions: |
+        Review fixture/page-object lifecycle, concurrency, reset timing, reusable
+        readiness guards, and stable public locators. Page objects may use necessary
+        structural selectors for iframe/editor/theme internals but must not contain
+        business assertions. Preserve the documented per-file/per-test isolation model.
+    - path: '**/*{.,-}{test,spec}.{js,jsx,ts,tsx}'
+      instructions: |
+        Review whether tests prove changed behaviour, meaningful error/edge paths, and
+        externally observable contracts without coupling to implementation details.
+        Prefer the lowest useful test layer. Do not demand broad E2E coverage for
+        isolated logic or repeat test-run failures already visible in GitHub checks.
+    - path: 'docs/**/*.md'
+      instructions: |
+        Check technical claims, paths, commands, and declared authority/status against
+        the current repository. Flag contradictions and stale instructions with a
+        concrete source of truth. Do not demand generic tutorial expansion or enforce
+        proposal language on production code.
+  tools:
+    eslint:
+      enabled: true
+    oxc:
+      enabled: true
+    stylelint:
+      enabled: true
+    actionlint:
+      enabled: true
+    zizmor:
+      enabled: true
+    yamllint:
+      enabled: true
+    shellcheck:
+      enabled: true
+    opengrep:
+      enabled: true
+    gitleaks:
+      enabled: true
+    trufflehog:
+      enabled: true
+    osvScanner:
+      enabled: true
+    github-checks:
+      enabled: true
+
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - files: 'tools/README.md'
+        applyTo: '**/*'
+      - files: 'tools/configs/README.md'
+        applyTo: 'tools/configs/**,**/*config*'
+      - files: 'tools/scripts/README.md'
+        applyTo: 'tools/scripts/**,.github/**,docker/**,package.json,nx.json'
+      - files: 'tools/gx/README.md'
+        applyTo: 'tools/gx/**,package.json,.codex/hooks.json'
+      - files: 'ghost/scripts/README.md'
+        applyTo: 'ghost/scripts/**,ghost/package.json,docker/**'
+      - files: 'ghost/bin/README.md'
+        applyTo: 'ghost/bin/**,ghost/package.json,docker/**'
+      - files: 'docs/practices/api-design.md'
+        applyTo: 'ghost/core/server/api/**,packages/admin-api-schema/**'
+      - files: 'docs/practices/database-migrations.md'
+        applyTo: 'ghost/core/server/data/migrations/**,ghost/core/server/data/schema/**'
+      - files: 'docs/practices/code-style-guide.md'
+        applyTo: '**/*.{ts,tsx,js}'
+      - files: 'docs/practices/error-handling.md'
+        applyTo: 'ghost/core/server/**,clients/**/*.{js,jsx,ts,tsx}'
+      - files: 'docs/practices/internationalization.md'
+        applyTo: 'clients/**/*.{js,jsx,ts,tsx},packages/i18n/**'
+      - files: 'docs/contributing/testing.md'
+        applyTo: '**/{test,tests}/**,**/*{.,-}{test,spec}.{js,jsx,ts,tsx}'
+      - files: 'docs/codebase/monorepo-structure.md'
+        applyTo: 'package.json,pnpm-workspace.yaml,nx.json,clients/**,packages/**,contracts/**,ghost/**,koenig/**'
+      - files: 'docs/codebase/configuration.md'
+        applyTo: 'ghost/core/shared/config/**,ghost/config*.json*'
+      - files: 'docs/codebase/internal-caching.md'
+        applyTo: 'ghost/core/server/adapters/cache/**,ghost/core/server/adapters/lib/redis/**,ghost/core/server/**/*cache*.{js,ts},ghost/core/shared/config/**,packages/adapters/cache-base/**'
+      - files: 'docs/codebase/jobs.md'
+        applyTo: 'ghost/core/server/services/**'
+      - files: 'ghost/core/server/services/README.md'
+        applyTo: 'ghost/core/server/services/**'
+      - files: 'packages/README.md'
+        applyTo: 'packages/**'
+      - files: 'contracts/README.md'
+        applyTo: 'contracts/**'
+      - files: 'clients/shade/AGENTS.md'
+        applyTo: 'clients/admin/**,clients/activitypub/**,clients/admin-x-framework/**,clients/shade/**'
+      - files: 'e2e/README.md,e2e/AGENTS.md'
+        applyTo: 'e2e/**'

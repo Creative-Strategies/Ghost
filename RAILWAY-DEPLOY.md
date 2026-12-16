@@ -1,31 +1,22 @@
 # Deploying Ghost on Railway
 
-Railway builds the root [Dockerfile](./Dockerfile) using [railway.json](./railway.json).
-The image uses Node 26.14.0 LTS for build tools and Bun 1.4.5 for dependency
-installation and the Ghost server. Supply service configuration at runtime.
+This fork is based on TryGhost/Ghost v6.84.0 (cf52834a). Railway builds the
+root Dockerfile using railway.json. Use Node 26.15.0 and pnpm 12.29.0.
+The deploy stage compiles Ghost and assembles the production dependencies.
+The admin stage builds React Admin and the embed renderer. The runtime starts
+as the ghost user with Node. Keep the start command in railway.json aligned
+with the Dockerfile. Railway settings from the previous Bun image are obsolete.
 
-## Build approach
-
-Railway installs the monorepo with `bun install --frozen-lockfile`, runs
-`bun run build:production`, and serves Ghost and the built admin from the same
-workspace. Keep Bun's isolated linker so the admin and public widgets use their
-respective React versions. The separate [release image](./Dockerfile.production)
-uses the packed `ghost/core/package/` directory as its build context.
-
-Keep the [migration ordering patch](./patches/knex-migrator@5.3.2.patch) when
-updating dependencies. Ghost encodes migration order in filenames. Bun can
-return directory entries in a different order, which can load fixtures before
-their tables exist. When updating `knex-migrator`, check the migration order
-test and boot against an empty MySQL database before retiring the patch.
-
-Run `bun run setup` to install dependencies and initialize the theme submodules
-locally. The Railway Dockerfile fetches pinned Casper and Source releases when
-the build context lacks those themes.
+Run pnpm bootstrap before development. Keep both custom 6.50 migrations under
+their original names. They preserve identity mappings and pending staff
+sign-ins. The custom OIDC adapter uses the legacy session engine. Do not
+switch engines without migrating the adapter. Take a MySQL backup before
+changing versions. An image rollback alone does not undo schema changes.
 
 ## Service networking — target port 2368
 
 Ghost binds `server.host` / `server.port` from its config and **ignores Railway's injected
-`$PORT`**. The image `EXPOSE`s `2368` and the default command is `bun --smol index.js`.
+`$PORT`**. The image `EXPOSE`s `2368` and the default command is `node index.js`.
 Configure the service so the public proxy targets **2368**, and
 make Ghost listen on all interfaces:
 

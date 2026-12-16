@@ -69,53 +69,68 @@ edit: {
 ```
 
 **When to use:**
+
 - Standard CRUD operations
 - When the default permission handler meets your needs
 - Most common case for authenticated endpoints
 
 #### How the Default Permission Handler Works
 
-When you set `permissions: true`, the framework delegates to the default permission handler at `ghost/core/core/server/api/endpoints/utils/permissions.js`. Here's what happens:
+When you set `permissions: true`, the framework delegates to the default permission handler at `ghost/core/server/api/endpoints/utils/permissions.js`. Here's what happens:
 
 1. **Singular Name Derivation**: The handler converts the `docName` to singular form:
    - `posts` → `post`
    - `automated_emails` → `automated_email`
    - `categories` → `category` (handles `ies` → `y`)
 
-2. **Permission Check**: It calls the permissions service:
+2. **Action Derivation**: The handler converts the method name to snake_case:
+   - `edit` → `edit`
+   - `exportContent` → `export_content`
+
+3. **Permission Check**: It calls the permissions service:
+
    ```javascript
-   permissions.canThis(frame.options.context)[method][singular](identifier, unsafeAttrs)
+   permissions.canThis(frame.options.context)[action][singular](identifier, unsafeAttrs)
    ```
 
    For example, with `docName: 'posts'` and method `edit`:
+
    ```javascript
    permissions.canThis(context).edit.post(postId, unsafeAttrs)
    ```
 
-3. **Database Lookup**: The permissions service checks the `permissions` and `permissions_roles` tables:
-   - Looks for a permission with `action_type` matching the method (e.g., `edit`)
+4. **Permission Lookup**: The permissions service checks the permissions defined in code, in `ghost/core/server/auth/permissions/permissions-data.ts`:
+   - Looks for a permission with `action_type` matching the action (e.g., `edit`)
    - And `object_type` matching the singular docName (e.g., `post`)
-   - Verifies the user's role has that permission assigned
+   - Verifies the user's role (or the API key's role) holds that permission
 
-#### Required Database Setup
+#### Required Permission Setup
 
-For the default handler to work, you must have:
+For the default handler to work, the permission must be defined in `permissions-data.ts`:
 
-1. **Permission records** in the `permissions` table:
-   ```sql
-   INSERT INTO permissions (name, action_type, object_type) VALUES
-   ('Browse posts', 'browse', 'post'),
-   ('Read posts', 'read', 'post'),
-   ('Edit posts', 'edit', 'post'),
-   ('Add posts', 'add', 'post'),
-   ('Delete posts', 'destroy', 'post');
+1. **The action** under its object type in `permissions`:
+
+   ```typescript
+   export const permissions = {
+     // ...
+     post: ['browse', 'read', 'edit', 'add', 'destroy', 'publish'],
+   };
    ```
 
-2. **Role-permission mappings** in `permissions_roles` linking permissions to roles like Administrator, Editor, etc.
+2. **The grant** for each role that should hold it in `rolePermissions`, either as a list of actions or `'all'`:
 
-These are typically added via:
-- Initial fixtures in `ghost/core/core/server/data/schema/fixtures/fixtures.json`
-- Database migrations using `addPermissionWithRoles()` from `ghost/core/core/server/data/migrations/utils/permissions.js`
+   ```typescript
+   export const rolePermissions = {
+     Administrator: {
+       post: 'all',
+     },
+     Contributor: {
+       post: ['browse', 'read', 'edit', 'add', 'destroy'],
+     },
+   };
+   ```
+
+No migration or fixture change is needed. The `permissions`, `permissions_roles` and `permissions_users` tables still exist, but nothing reads or seeds them until they are dropped. See [Adding Permissions](#adding-permissions).
 
 ---
 
@@ -134,6 +149,7 @@ browse: {
 ```
 
 **When to use:**
+
 - Public endpoints that don't require authentication
 - Health check or status endpoints
 - Resources that should be accessible to everyone
@@ -177,6 +193,7 @@ delete: {
 ```
 
 **When to use:**
+
 - Complex permission logic that varies by resource
 - Owner-based permissions
 - Role-based access control beyond the default handler
@@ -205,6 +222,7 @@ edit: {
 ```
 
 **When to use:**
+
 - Default permission handler is sufficient but needs configuration
 - You have attributes that require special permission handling
 - You need to prepare data before permission checks run
@@ -506,13 +524,13 @@ permissions: true
 
 ### 2. Use the Appropriate Pattern
 
-| Scenario | Pattern |
-|----------|---------|
-| Public endpoint | `permissions: false` |
-| Standard authenticated CRUD | `permissions: true` |
-| Need unsafe attrs tracking | `permissions: { unsafeAttrs: [...] }` |
-| Complex custom logic | `permissions: async function(frame) {...}` |
-| Need pre-processing | `permissions: { before: async function(frame) {...} }` |
+| Scenario                    | Pattern                                                |
+| --------------------------- | ------------------------------------------------------ |
+| Public endpoint             | `permissions: false`                                   |
+| Standard authenticated CRUD | `permissions: true`                                    |
+| Need unsafe attrs tracking  | `permissions: { unsafeAttrs: [...] }`                  |
+| Complex custom logic        | `permissions: async function(frame) {...}`             |
+| Need pre-processing         | `permissions: { before: async function(frame) {...} }` |
 
 ### 3. Keep Permission Logic Focused
 
@@ -613,68 +631,33 @@ const {
 
 ---
 
-## Adding Permissions via Migrations
+## Adding Permissions
 
-When creating a new API endpoint that uses the default permission handler (`permissions: true`), you need to add permissions to the database. Ghost provides utilities to make this easy.
-
-### Migration Utilities
-
-Import the permission utilities from `ghost/core/core/server/data/migrations/utils`:
-
-```javascript
-const {combineTransactionalMigrations, addPermissionWithRoles} = require('../../utils');
-```
+When creating a new API endpoint that uses the default permission handler (`permissions: true`), add its permissions to `ghost/core/server/auth/permissions/permissions-data.ts`. Permissions live in code, so no migration is needed. Do not add permission migrations: the permissions tables still exist but are unused.
 
 ### Example: Adding CRUD Permissions for a New Resource
 
-```javascript
-// ghost/core/core/server/data/migrations/versions/X.X/YYYY-MM-DD-HH-MM-SS-add-myresource-permissions.js
+```typescript
+// ghost/core/server/auth/permissions/permissions-data.ts
 
-const {combineTransactionalMigrations, addPermissionWithRoles} = require('../../utils');
+export const permissions = {
+  // ...
+  my_resource: ['browse', 'read', 'edit', 'add', 'destroy'], // Singular form of docName
+};
 
-module.exports = combineTransactionalMigrations(
-    addPermissionWithRoles({
-        name: 'Browse my resources',
-        action: 'browse',
-        object: 'my_resource'  // Singular form of docName
-    }, [
-        'Administrator',
-        'Admin Integration'
-    ]),
-    addPermissionWithRoles({
-        name: 'Read my resources',
-        action: 'read',
-        object: 'my_resource'
-    }, [
-        'Administrator',
-        'Admin Integration'
-    ]),
-    addPermissionWithRoles({
-        name: 'Edit my resources',
-        action: 'edit',
-        object: 'my_resource'
-    }, [
-        'Administrator',
-        'Admin Integration'
-    ]),
-    addPermissionWithRoles({
-        name: 'Add my resources',
-        action: 'add',
-        object: 'my_resource'
-    }, [
-        'Administrator',
-        'Admin Integration'
-    ]),
-    addPermissionWithRoles({
-        name: 'Delete my resources',
-        action: 'destroy',
-        object: 'my_resource'
-    }, [
-        'Administrator',
-        'Admin Integration'
-    ])
-);
+export const rolePermissions = {
+  Administrator: {
+    // ...
+    my_resource: 'all',
+  },
+  'Admin Integration': {
+    // ...
+    my_resource: 'all',
+  },
+};
 ```
+
+Then update the expected grants in `ghost/test/unit/server/auth/permissions/role-grants.test.ts`, and the per-role permission counts in `ghost/test/e2e-api/admin/users.test.js` for any staff role you changed.
 
 ### Available Roles
 
@@ -685,27 +668,27 @@ Common roles you can assign permissions to:
 - **Editor** - Can manage all content
 - **Author** - Can manage own content
 - **Contributor** - Can create drafts only
-- **Owner** - Site owner (inherits all Administrator permissions)
+- **Owner** - Site owner (bypasses permission checks; not listed in `rolePermissions`)
 
 ### Permission Naming Conventions
 
-- **name**: Human-readable, e.g., `'Browse automated emails'`
-- **action**: The API method - `browse`, `read`, `edit`, `add`, `destroy`
+- **action**: The API method in snake_case - `browse`, `read`, `edit`, `export_content`. A `method` set in the endpoint's `permissions` replaces it, as `importCSV` checks `import_content`
 - **object**: Singular form of `docName` - `automated_email` (not `automated_emails`)
 
 ### Restricting to Administrators Only
 
 To make an endpoint accessible only to administrators (not editors, authors, etc.), only assign permissions to:
+
 - `Administrator`
 - `Admin Integration`
 
-```javascript
-addPermissionWithRoles({
-    name: 'Browse sensitive data',
-    action: 'browse',
-    object: 'sensitive_data'
-}, [
-    'Administrator',
-    'Admin Integration'
-])
+```typescript
+export const rolePermissions = {
+  Administrator: {
+    sensitive_data: ['browse'],
+  },
+  'Admin Integration': {
+    sensitive_data: ['browse'],
+  },
+};
 ```

@@ -1,88 +1,114 @@
 # syntax=docker/dockerfile:1
-
-# Root-level Railway Dockerfile for Ghost (single self-hosting service).
-#
-# Runs Ghost directly from the built monorepo source (the same way `bun run dev`
-# runs it), rather than the Ghost-CLI archive that Dockerfile.production produces.
-# Keeping the workspace dependencies together avoids resolving unpublished
-# workspace packages from npm when building the standalone archive.
-#
-# All runtime configuration is supplied as ENV at container start (see
-# RAILWAY-DEPLOY.md): url/admin__url, server__*, database__*, mail__*, storage__*,
-# headless__*, staffAuth__oauth__*, logging__transports=["stdout"]. Ghost binds
-# server.port (2368) and ignores Railway's $PORT, so target port 2368 with
-# server__host=0.0.0.0.
-
-ARG NODE_VERSION=26.14.0
-ARG BUN_VERSION=1.4.5
-
-FROM oven/bun:${BUN_VERSION}-slim AS bun-runtime
-
-FROM node:${NODE_VERSION}-bookworm-slim AS build
-ENV BUN_INSTALL=/usr/local/bun
-ENV PATH="${BUN_INSTALL}/bin:${PATH}"
-COPY --from=bun-runtime /usr/local/bin/bun /usr/local/bun/bin/bun
-RUN ln -s bun /usr/local/bun/bin/bunx && bun --version
-
-# Toolchain: build-essential/python3 for native modules (sqlite3, etc.), git for
-# the theme clone and Git dependencies, and the Ghost runtime libraries.
-RUN apt-get update && \
-    apt-get install -y --no-install-recommends \
-        build-essential python3 git curl ca-certificates libjemalloc2 fontconfig && \
-    rm -rf /var/lib/apt/lists/*
-
-WORKDIR /src
-
-# Whole monorepo (the root .dockerignore strips node_modules, build/dist, .git).
+# Railway uses the upstream production build with pinned themes for checkouts
+# without submodules. Keep the deployment closure in sync with Dockerfile.production.
+ARG NODE_VERSION=26.15.0
+FROM node:$NODE_VERSION-trixie-slim AS workspace
+WORKDIR /build
+ENV pnpm_config_enable_global_virtual_store=false pnpm_config_verify_deps_before_run=false NX_NO_CLOUD=true NX_CLOUD_WORKERS=false NX_DAEMON=false
+RUN npm install -g pnpm@12.29.0
 COPY . .
+RUN HUSKY=0 pnpm install --frozen-lockfile --prefer-offline --no-runtime
+RUN set -eu; for theme in casper source; do \
+      case "$theme" in \
+        casper) repo=Casper; ref=a3f491463f08d3be5315c516097831b6e9a4724d ;; \
+        source) repo=Source; ref=3755d8b7f1d62d952f880867b8088cd7a4c584f7 ;; \
+      esac; \
+      dest="ghost/content/themes/$theme"; \
+      if [ ! -f "$dest/package.json" ]; then \
+        mkdir -p "$dest"; \
+        node -e 'fetch(process.argv[1]).then(async r=>{if(!r.ok)throw Error(r.statusText);require("fs").writeFileSync("/tmp/theme.tgz",Buffer.from(await r.arrayBuffer()))})' "https://codeload.github.com/TryGhost/$repo/tar.gz/$ref"; \
+        tar -xzf /tmp/theme.tgz --strip-components=1 -C "$dest"; \
+      fi; \
+    done
+FROM workspace AS deploy
 
-# The casper/source themes are git submodules. Railway's Dockerfile build does
-# not init submodules, so vendor the pinned theme versions when the checkout is
-# empty (no-op when present) — Ghost needs a default theme to boot.
-RUN if [ ! -f ghost/core/content/themes/casper/package.json ]; then \
-        rm -rf ghost/core/content/themes/casper && \
-        git clone --depth 1 --branch v5.12.1 https://github.com/TryGhost/Casper.git ghost/core/content/themes/casper && \
-        rm -rf ghost/core/content/themes/casper/.git; \
-    fi && \
-    if [ ! -f ghost/core/content/themes/source/package.json ]; then \
-        rm -rf ghost/core/content/themes/source && \
-        git clone --depth 1 --branch v1.7.1 https://github.com/TryGhost/Source.git ghost/core/content/themes/source && \
-        rm -rf ghost/core/content/themes/source/.git; \
-    fi
+# Build ghost's server output and, via build:tsc's ^build, its production
+# workspace dependencies (kg-*, adapters, ...). PR builds restore unchanged ones
+# from the Nx Cloud remote cache; CI sets NX_NO_CLOUD on builds that can ship,
+# so their server code is compiled here. Restores keep the uploader's file modes.
+ARG NX_NO_CLOUD=true
+RUN CI=true NX_NO_CLOUD="$NX_NO_CLOUD" pnpm nx run ghost:build:tsc && \
+    find koenig packages contracts framework -name node_modules -prune -o \
+        -type d -name build -prune -exec chmod -R u=rwX,go=rX {} + && \
+    pnpm --filter ghost run build:assets
 
-# Install ALL deps (dev included — the admin build needs devDependencies such as
-# postcss-import). Use bun's DEFAULT **isolated** linker — do NOT force
-# --linker=hoisted. The monorepo's catalogs deliberately pin React 18 for the admin
-# (apps/admin) and React 17 for the public widgets (portal/comments-ui/sodo-search/
-# announcement-bar). Isolated linking keeps each version in its own per-package
-# node_modules; hoisting flattens them and leaks React 17 into the React 18 admin
-# bundle, which then crashes the admin with "Invalid hook call" (minified React
-# error #321) the moment a hook runs. This matches Ghost's CI (`bun install
-# --frozen-lockfile`, default linker). NODE_ENV=development guarantees devDeps
-# install. Then build the server (tsc), public assets, and the admin SPA — the
-# admin target emits ghost/core/core/built/admin, which Ghost serves in production.
-RUN NODE_ENV=development bun install --frozen-lockfile && \
-    bun run build:production && \
-    sh scripts/prepare-railway-urls.sh && \
-    rm -rf .nx .nxcache apps/admin/dist
+# Produce a self-contained deploy dir: ghost's `files` set + a fully resolved,
+# production-only node_modules (--prod drops devDeps, keeps optional better-sqlite3).
+# Admin is never built here, so core/built/admin and core/built/embed-renderer are
+# absent — the core image stays admin-free and the full stage copies both from
+# admin-build.
+#
+# inject-workspace-packages: hard-copy the workspace deps (kg-*/adapters/i18n) into
+# node_modules instead of linking them back to the workspace. The deploy dir is
+# COPYed into the runtime image away from the workspace, so links would dangle.
+RUN pnpm --filter=ghost --config.inject-workspace-packages=true deploy --prod /home/ghost
 
-# Keep workspace links intact. The compiler, Git, package download cache
-# and intermediate layers stay in the build stage.
-FROM node:${NODE_VERSION}-bookworm-slim
-ENV BUN_INSTALL=/usr/local/bun
-ENV PATH="${BUN_INSTALL}/bin:${PATH}"
-COPY --from=build /usr/local/bun/bin /usr/local/bun/bin
-RUN apt-get update && \
-    apt-get install -y --no-install-recommends curl ca-certificates libjemalloc2 fontconfig && \
-    rm -rf /var/lib/apt/lists/*
-WORKDIR /src/ghost/core
-COPY --from=build /src /src
+# Strip type-time, doc and native-build-input files the runtime never loads — see
+# ghost/scripts/prune.mts for the rules and the exclusions they carry. The COPY
+# layer below is extracted single-threaded, once per CI E2E shard, and that cost
+# scales with file count: this removes roughly half of them.
+RUN node ghost/scripts/prune.mts /home/ghost --profile=image --report=/image-report.json
 
-# Runtime: Ghost boots from ghost/core (its index.js), resolving workspace and
-# hoisted deps from the monorepo node_modules. Limit jemalloc arenas/decay on
-# high-core Railway hosts and run Bun in --smol mode so RSS stays bounded.
+# Fail the build now if the native module didn't install correctly (missing/broken
+# prebuilt binary) rather than at container runtime.
+RUN cd /home/ghost && node -e "require('better-sqlite3'); console.log('better-sqlite3 OK')"
+
+FROM workspace AS admin-build
+
+# GHOST_BUILD_VERSION is a build input (About's Admin version). IS_SHIPPING
+# injects Sentry debug IDs; they derive from chunk content, so they match the
+# maps CI uploads from its own identical build. NX_BRANCH stands in for the git
+# metadata .dockerignore strips.
+ARG GHOST_BUILD_VERSION=6.84.0
+ARG IS_SHIPPING=""
+ARG NX_BRANCH=""
+RUN CI=true NX_BRANCH="$NX_BRANCH" GHOST_BUILD_VERSION="$GHOST_BUILD_VERSION" IS_SHIPPING="$IS_SHIPPING" \
+    pnpm nx run @tryghost/admin:build && find ghost/core/built -name "*.map" -delete
+
+FROM node:$NODE_VERSION-trixie-slim AS core
+
 ENV NODE_ENV=production
+ENV NODE_OPTIONS=--disable-proto=delete
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends libjemalloc2 fontconfig curl ca-certificates && \
+    rm -rf /var/lib/apt/lists/* && \
+    groupmod -g 1001 node && \
+    usermod -u 1001 node && \
+    adduser --disabled-password --gecos "" -u 1000 ghost
+
+WORKDIR /home/ghost
+
+# The deploy stage produced a self-contained app dir (server source + resolved
+# node_modules, no admin). Copy it once with its final ownership — no separate
+# `chown -R` layer, so node_modules isn't duplicated in the image.
+COPY --chown=nobody:nogroup --from=deploy /home/ghost ./
+
+# cp -a preserves the nobody:nogroup ownership set at COPY time, so base_content
+# and default need no re-chown; only the writable content/log dirs flip to ghost.
+RUN mkdir -p default log && \
+    cp -a content base_content && \
+    cp -a content/themes/casper default/casper && \
+    ([ -d content/themes/source ] && cp -a content/themes/source default/source || true) && \
+    chown ghost:ghost /home/ghost && \
+    chown nobody:nogroup default && \
+    chown -R ghost:ghost content log
+
+ARG GHOST_BUILD_VERSION=6.84.0
+ENV GHOST_BUILD_VERSION=${GHOST_BUILD_VERSION}
+
+USER ghost
 ENV LD_PRELOAD=libjemalloc.so.2
-ENV MALLOC_CONF="narenas:2,dirty_decay_ms:1000,muzzy_decay_ms:1000"
+
 EXPOSE 2368
-CMD ["bun", "--smol", "index.js"]
+
+CMD ["node", "index.js"]
+
+# ---- Full: core + admin + embed renderer ----
+FROM core AS full
+
+# COPY --chown sets ownership in the copy layer; a post-hoc `chown -R` would
+# duplicate the ~80MB admin build into a second layer. Sourcemaps are not
+# shipped in the image.
+COPY --chown=nobody:nogroup --from=admin-build /build/ghost/core/built/admin core/built/admin
+COPY --chown=nobody:nogroup --from=admin-build /build/ghost/core/built/embed-renderer core/built/embed-renderer

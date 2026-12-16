@@ -1,315 +1,118 @@
 # AGENTS.md
 
-This file provides guidance to AI Agents when working with code in this repository.
-
-## Package Manager
-
-**Always use `bun` for all commands.** This repository uses Bun workspaces, not npm.
-
-Shared dependency versions are pinned in `package.json` under `workspaces.catalog` and referenced as `"pkg": "catalog:"` (or `catalog:<name>` for named catalogs). Don't inline versions when a catalog entry exists.
-
-## Monorepo Structure
-
-Ghost is a Bun + Nx monorepo with three workspace groups:
-
-### ghost/* - Core Ghost packages
-- **ghost/core** - Main Ghost application (Bun runtime, Express backend)
-  - Core server: `ghost/core/core/server/`
-  - Frontend rendering: `ghost/core/core/frontend/`
-- **ghost/admin** - Ember.js admin client (legacy, being migrated to React)
-- **ghost/i18n** - Centralized internationalization for all apps
-
-### apps/* - React-based UI applications
-Two categories of apps:
-
-**Admin Apps** (embedded in Ghost Admin):
-- `admin-x-settings`, `admin-x-activitypub` - Settings and integrations
-- `posts`, `stats` - Post analytics and site-wide analytics
-- Built with Vite + React + `@tanstack/react-query`
-
-**Public Apps** (served to site visitors):
-- `portal`, `comments-ui`, `signup-form`, `sodo-search`, `announcement-bar`
-- Built as UMD bundles, loaded via CDN in site themes
-
-**Foundation Libraries**:
-- `admin-x-framework` - Shared API hooks, routing, utilities
-- `admin-x-design-system` - Legacy design system (being phased out)
-- `shade` - New design system (shadcn/ui + Radix UI + react-hook-form + zod)
-
-### e2e/ - End-to-end tests
-- Playwright-based E2E tests with Docker container isolation
-- See `e2e/CLAUDE.md` for detailed testing guidance
-
-## Common Commands
-
-### Development
-```bash
-bun run setup                 # First-time setup (installs deps + submodules + builds workspace packages)
-bun run dev                       # Start development (Docker backend + host frontend dev servers)
-```
-
-> **Fresh worktree / first run — run `bun run setup` before anything else.** It installs deps and syncs submodules. `bun run fix` does a clean reinstall if anything misbehaves after a branch switch.
-
-### Building
-```bash
-bun run build                     # Build all packages (Nx handles dependencies)
-bun run build:clean               # Clean build artifacts and rebuild
-```
-
-### Testing
-```bash
-# Unit tests (from root)
-bun run test:unit                 # Run all unit tests in all packages
-bun run test:watch                # Watch mode — unified Vitest watcher (ghost/core + all apps)
-
-# Ghost core tests (from ghost/core/)
-cd ghost/core
-bun run test:unit                 # Unit tests only (Vitest, run once)
-bun run test:watch                # Watch mode — ghost/core unit tests only
-bun run test:integration          # Integration tests
-bun run test:e2e                  # Server-side e2e suites (webhooks/server/frontend/api) — not browser
-bun run test:all                  # All test types
-
-# These run on sqlite with no extra services. The Redis/MinIO/S3 adapter suites
-# probe for their service and auto-skip when it's down (run `bun run dev:storage`
-# etc. to exercise them); they always run in CI, which starts the services.
-
-# E2E browser tests (from root)
-bun run test:e2e                  # Run e2e/ Playwright tests
-
-# Running a single test
-cd ghost/core
-bun run test:single test/unit/path/to/test.test.js   # routes test/unit/* → unit config, test/* → DB config
-
-# Watch a single DB-backed file (integration/e2e) — the default test:watch only
-# covers unit tests, so point it at the DB config explicitly:
-bunx vitest -c vitest.config.db.ts test/integration/path/to/test.test.js
-```
-
-### Linting
-```bash
-bun run lint                      # Lint all packages
-cd ghost/core && bun run lint     # Lint Ghost core (server, shared, frontend, tests)
-cd ghost/admin && bun run lint    # Lint Ember admin
-```
-
-### Database
-```bash
-bun run knex-migrator migrate     # Run database migrations
-bun run reset:data                # Reset database with test data (1000 members, 100 posts) (requires bun run dev running)
-bun run reset:data:empty          # Reset database with no data (requires bun run dev running)
-```
-
-### Docker
-```bash
-bun run docker:build              # Build Docker images
-bun run docker:clean              # Stop containers, remove volumes and local images
-bun run docker:down               # Stop containers
-```
-
-### How `bun run dev` works
-
-The `bun run dev` command uses a **hybrid Docker + host development** setup:
-
-**What runs in Docker:**
-- Ghost Core backend (with hot-reload via mounted source)
-- MySQL, Redis, Mailpit
-- Caddy gateway/reverse proxy
-
-**What runs on host:**
-- Frontend dev servers (Admin, Portal, Comments UI, etc.) in watch mode with HMR
-- Foundation libraries (shade, admin-x-framework, etc.)
-
-**Setup:**
-```bash
-# Start everything (Docker + frontend dev servers)
-bun run dev
-
-# With optional services (uses Docker Compose file composition)
-bun run dev:analytics             # Include Tinybird analytics
-bun run dev:storage               # Include MinIO S3-compatible object storage
-bun run dev:all                   # Include all optional services
-```
-
-**Accessing Services:**
-- Ghost: `http://localhost:2368` (database: `ghost_dev`)
-- Mailpit UI: `http://localhost:8025` (email testing)
-- MySQL: `localhost:3306`
-- Redis: `localhost:6379`
-- Tinybird: `http://localhost:7181` (when analytics enabled)
-- MinIO Console: `http://localhost:9001` (when storage enabled)
-- MinIO S3 API: `http://localhost:9000` (when storage enabled)
-
-## Architecture Patterns
-
-### Admin Apps Integration (Micro-Frontend)
-
-**Build Process:**
-1. Admin-x React apps build to `apps/*/dist` using Vite
-2. `ghost/admin/lib/asset-delivery` copies them to `ghost/core/core/built/admin/assets/*`
-3. Ghost admin serves from `/ghost/assets/{app-name}/{app-name}.js`
-
-**Runtime Loading:**
-- Ember admin uses `AdminXComponent` to dynamically import React apps
-- React components wrapped in Suspense with error boundaries
-- Apps receive config via `additionalProps()` method
-
-### Public Apps Integration
-
-- Built as UMD bundles to `apps/*/umd/*.min.js`
-- Loaded via `<script>` tags in theme templates (injected by `{{ghost_head}}`)
-- Configuration passed via data attributes
-
-### i18n Architecture
-
-**Centralized Translations:**
-- Single source: `ghost/i18n/locales/{locale}/{namespace}.json`
-- Namespaces: `ghost`, `portal`, `signup-form`, `comments`, `search`
-- 60+ supported locales
-- Context descriptions: `ghost/i18n/locales/context.json` — every key must have a non-empty description
-
-**Translation Workflow:**
-```bash
-bun run --filter @tryghost/i18n translate          # Extract keys from source, update all locale files + context.json
-bun run --filter @tryghost/i18n lint:translations   # Validate interpolation variables across locales
-```
-
-`translate` is run as part of `bun run --filter @tryghost/i18n test`. In CI, it fails if translation keys or `context.json` are out of date (`failOnUpdate: process.env.CI`). Always run `bun run --filter @tryghost/i18n translate` after adding or changing `t()` calls.
-
-**Rules for Translation Keys:**
-1. **Never split sentences across multiple `t()` calls.** Translators cannot reorder words across separate keys. Instead, use `@doist/react-interpolate` to embed React elements (links, bold, etc.) within a single translatable string.
-2. **Always provide context descriptions.** When adding a new key, add a description in `context.json` explaining where the string appears and what it does. CI will reject empty descriptions.
-3. **Use interpolation for dynamic values.** Ghost uses `{variable}` syntax: `t('Welcome back, {name}!', {name: firstname})`
-4. **Use `<tag>` syntax for inline elements.** Combined with `@doist/react-interpolate`: `t('Click <a>here</a> to retry')` with `mapping={{ a: <a href="..." /> }}`
-
-**Correct pattern (using Interpolate):**
-```jsx
-import Interpolate from '@doist/react-interpolate';
-
-<Interpolate
-    mapping={{ a: <a href={link} /> }}
-    string={t('Could not sign in. <a>Click here to retry</a>')}
-/>
-```
-
-**Incorrect pattern (split sentences):**
-```jsx
-// BAD: translators cannot reorder "Click here to retry" relative to the first sentence
-{t('Could not sign in.')} <a href={link}>{t('Click here to retry')}</a>
-```
-
-See `apps/portal/src/components/pages/email-receiving-faq.js` for a canonical example of correct `Interpolate` usage.
-
-### Build Dependencies (Nx)
-
-Critical build order (Nx handles automatically):
-1. `shade` + `admin-x-design-system` build
-2. `admin-x-framework` builds (depends on #1)
-3. Admin apps build (depend on #2)
-4. `ghost/admin` builds (depends on #3, copies via asset-delivery)
-5. `ghost/core` serves admin build
-
-## CSS Architecture
-
-### TailwindCSS v4 Setup
-
-Ghost Admin uses **TailwindCSS v4** via the `@tailwindcss/vite` plugin. CSS processing is centralized — only `apps/admin/vite.config.ts` loads the `@tailwindcss/vite` plugin. All embedded React apps (posts, stats, activitypub, admin-x-settings, admin-x-design-system) are scanned from this single entry point.
-
-### Entry Point
-
-`apps/admin/src/index.css` is the main CSS entry point. It contains:
-- `@source` directives that scan class usage in shade, posts, stats, activitypub, admin-x-settings, admin-x-design-system, and kg-unsplash-selector
-- `@import "@tryghost/shade/styles.css"` which loads the Shade design system styles
-
-### Shade Styles
-
-`apps/shade/styles.css` uses **unlayered** Tailwind imports:
-```css
-@import "tailwindcss/theme.css";
-@import "./preflight.css";
-@import "tailwindcss/utilities.css";
-@import "tw-animate-css";
-@import "./tailwind.theme.css";
-```
-
-**Why unlayered:** Ember's legacy CSS (`.flex`, `.hidden`, etc.) is unlayered. If Tailwind utilities were in a `@layer`, they would lose to Ember's unlayered CSS in the cascade. Keeping both unlayered means source order determines specificity.
-
-Theme tokens/variants/animations are defined in CSS (`apps/shade/tailwind.theme.css` + runtime vars in `styles.css`), so there is no JS `@config` bridge in the Admin runtime lane. `tw-animate-css` is the v4 replacement for `tailwindcss-animate`.
-
-### Critical Rule: Embedded Apps Must NOT Import Shade Independently
-
-Apps consumed via `@source` (posts, stats, activitypub) must **NOT** import `@tryghost/shade/styles.css` in their own CSS. Doing so causes duplicate Tailwind utilities and cascade conflicts. All Tailwind CSS is generated once via the admin entry point.
-
-### Public Apps
-
-Public-facing apps (`comments-ui`, `signup-form`, `sodo-search`, `portal`, `announcement-bar`) remain on **TailwindCSS v3**. They are built as UMD bundles for CDN distribution and are independent of the admin CSS pipeline.
-
-### Legacy Apps
-
-`admin-x-design-system` and `admin-x-settings` are consumed via `@source` in admin's centralized v4 pipeline for production, and both packages build with CSS-first Tailwind v4 setup.
-
-## Code Guidelines
-
-### Commit Messages
-When the user asks you to create a commit or draft a commit message, load and follow the `commit` skill from `.agents/skills/commit`.
-
-### ESLint Config
-Source of truth: [eslint.shared.mjs](eslint.shared.mjs) at the repo root. Two factories cover most workspaces — `reactAppConfig` (every `apps/*` workspace) and `nodeLibConfig` (Node libs in `ghost/`). Each factory has full JSDoc with `@example`s; hover the call site in your editor.
-
-Minimal example for a new admin React app (`apps/new-feature/eslint.config.js`):
-
-```js
-import {reactAppConfig} from '../../eslint.shared.mjs';
-export default await reactAppConfig({
-    tailwindCssPath: `${import.meta.dirname}/../admin/src/index.css`,
-    shadeRestricted: true
-});
-```
-
-Conventions:
-- **Rules are `'error'` or `'off'` — never `'warn'`.** Warnings get ignored and pollute output. Applies to every workspace covered by the factories above + the standalones; `e2e/` has its own setup (see [e2e/CLAUDE.md](e2e/CLAUDE.md)) and currently still uses warn-level Playwright rules — a separate cleanup.
-- **Params prefixed `legacy*`** (`legacyTailwindV3ConfigPath`, `legacyJsTsSplit`) are escape hatches for migrations that haven't shipped yet. Intentional and visible — PRs to remove them are scoped.
-- **Standalone configs** (`ghost/core`, `ghost/admin`, `apps/admin`, `apps/admin-toolbar`) exist because their rule sets genuinely don't fit a factory — read the file directly. They import shared atoms (`correctnessRules`, `nodeLibRules`, `localFilenamesPlugin`, `strictLinterOptions`) where applicable.
-- **Plugin deps**: workspaces that use Tailwind must list `tailwindcss` as a (dev)Dependency themselves; other eslint plugins are root devDeps because the factory imports them dynamically.
-
-### When Working on Admin UI
-- **New features:** Build in React (`apps/admin-x-*` or `apps/posts`)
-- **Use:** `admin-x-framework` for API hooks (`useBrowse`, `useEdit`, etc.)
-- **Use:** `shade` design system for new components (not admin-x-design-system)
-- **Translations:** Add to `ghost/i18n/locales/en/ghost.json`
-
-### When Working on Public UI
-- **Edit:** `apps/portal`, `apps/comments-ui`, etc.
-- **Translations:** Separate namespaces (`portal.json`, `comments.json`)
-- **Build:** UMD bundles for CDN distribution
-
-### When Working on Backend
-- **Core logic:** `ghost/core/core/server/`
-- **Database Schema:** `ghost/core/core/server/data/schema/`
-- **API routes:** `ghost/core/core/server/api/`
-- **Services:** `ghost/core/core/server/services/`
-- **Models:** `ghost/core/core/server/models/`
-- **Frontend & theme rendering:** `ghost/core/core/frontend/`
-
-### Design System Usage
-- **New components:** Use `shade` (shadcn/ui-inspired)
-- **Legacy:** `admin-x-design-system` (being phased out, avoid for new work)
-
-### Analytics (Tinybird)
-- **Local development:** `bun run dev:analytics` (starts Tinybird + MySQL)
-- **Config:** Add Tinybird config to `ghost/core/config.development.json`
-- **Scripts:** `ghost/core/core/server/data/tinybird/scripts/`
-- **Datafiles:** `ghost/core/core/server/data/tinybird/`
-
-## Troubleshooting
-
-### Build Issues
-```bash
-bun run fix                       # Clean cache + node_modules + reinstall
-bun run build:clean               # Clean build artifacts
-bunx --no-install nx reset                  # Reset Nx cache
-```
-
-### Test Issues
-- **E2E failures:** Check `e2e/CLAUDE.md` for debugging tips
-- **Docker issues:** `bun run docker:clean && bun run docker:build`
+This codebase is yours: what it's for and how it's built are your call, and you'll
+keep building on it.
+
+Human-readable setup,
+workflow, architecture, and practice guidance lives in the
+[codebase documentation](docs/README.md) and nearby package READMEs.
+
+Start with:
+
+- [Development setup](docs/contributing/development-setup.md)
+- [Contribution workflow](docs/contributing/workflow.md)
+- [Codebase direction](docs/codebase/direction.md)
+- [Monorepo structure](docs/codebase/monorepo-structure.md)
+- [Writing codebase documentation](docs/contributing/documentation.md)
+- [Testing](docs/contributing/testing.md)
+- [Shipping](docs/contributing/shipping.md)
+
+## Required workflow
+
+- Before writing or reviewing TS/JS, read the
+  [code style guide](docs/practices/code-style-guide.md).
+- Always use `pnpm`, never npm or Yarn. External dependency versions belong in
+  the catalogs in `pnpm-workspace.yaml`; workspace dependencies use
+  `workspace:` versions.
+- Run `pnpm bootstrap` before other commands in a fresh checkout or worktree.
+- Run Ghost in the background with `pnpm dev:up`, `pnpm dev:status` and
+  `pnpm dev:down`, and give the user the URL they print as a markdown link.
+  Don't background `pnpm dev`: killing its pid leaves Ghost and the dev
+  servers running. Before you finish, stop a stack you started only to check
+  your own work with `pnpm dev:down`; leave running one the user asked for.
+  Subagents always stop theirs, which otherwise run until the parent session
+  exits.
+- Use `pnpm check` as the default full validation command. Browser E2E tests
+  run separately; follow the testing guide.
+- Run type checks and focused tests through Nx, such as
+  `pnpm nx run ghost:test:types`, so workspace packages' `build/` is current.
+  See [Run focused tests](docs/contributing/testing.md#run-focused-tests).
+- Read the nearest `AGENTS.md` and README before changing a package
+  or subsystem. More specific guidance overrides this file.
+- When committing, load and follow `.agents/skills/commit/SKILL.md`.
+- A draft pull request is never verified. Report a pull request as verified
+  only when it meets
+  [Get the pull request verified](docs/contributing/workflow.md#get-the-pull-request-verified).
+
+## Repository skills
+
+Repository skills live under `.agents/skills/`. When adding one, also add the
+matching `.claude/skills/<name>` symlink to
+`../../.agents/skills/<name>`. Run `pnpm lint:agent-skills` to verify discovery.
+
+Use the relevant repository skill before adding an Admin API endpoint, database
+migration, private feature flag, Shade component, internal package, or Core
+service.
+
+## Task routing and important warnings
+
+- **Admin UI:** read [`clients/admin/README.md`](clients/admin/README.md) and
+  [`clients/shade/AGENTS.md`](clients/shade/AGENTS.md). Build new features in React,
+  use `admin-x-framework` for APIs, and use Shade for UI. Admin and Core deploy
+  independently, so feature-detect backend support and test the older-backend
+  case.
+  - Shade docs: in this repo, `https://shade.ghost.org/docs/<page>.md` is the
+    source `clients/shade/src/docs/<page>.mdx`, and `docs/components/<path>.md`
+    is `clients/shade/src/components/<path>.mdx`. Read those files directly.
+- **Embedded Admin CSS:** do not import `@tryghost/shade/styles.css` from an
+  embedded app. Admin owns the single Tailwind and Shade CSS lane.
+- **Translations:** follow the
+  [internationalization guide](docs/practices/internationalization.md). Run the
+  extraction command after changing `t()` calls and never split one sentence
+  across translation calls.
+- **Public site and themes:** never pass services or server state through
+  `app.set()` or `app.locals`; Express exposes both to theme templates. See
+  [Public site and themes](docs/codebase/runtime-architecture.md#public-site-and-themes).
+- **Public apps:** read the app's README and the
+  [shipping guide](docs/contributing/shipping.md). Their release and CSS lanes
+  differ from Admin.
+- **Framework and bootstrap:** before changing `framework/` or
+  `ghost/bootstrap/`, read [`framework/README.md`](framework/README.md),
+  [`ghost/bootstrap/README.md`](ghost/bootstrap/README.md) and the
+  [application layers guide](docs/codebase/application-layers.md).
+- **Ghost Core:** use the [server map](docs/codebase/monorepo-structure.md#ghost-core)
+  and read the [services guide](ghost/core/server/services/README.md) before
+  adding or relocating a service root; apply its placement rules rather than
+  inferring ownership from existing directory names. Use
+  [add-service](.agents/skills/add-service/SKILL.md) for a new service and
+  [migrate-service](.agents/skills/migrate-service/SKILL.md) to adopt `defineService`
+  in an existing service. New standalone services use TypeScript; keep CommonJS
+  only at existing `require()` boundaries. Boot owns service initialization;
+  do not initialize on the first request.
+  A Ghost-specific capability that several product areas need and none owns
+  may be a shared module, not a service: decide with the
+  [application layers guide](docs/codebase/application-layers.md).
+  Before writing a record's relations or link tables outside `Model.edit`,
+  read [row locking](docs/codebase/database.md#row-locking).
+  Two Ghost processes can start together for one site and share its database:
+  startup work (a `boot.js` step, a root's `create` or `start`, a legacy
+  `init()`, a recurring job) that writes, calls an external service, sends or
+  schedules must be correct when both run it at once. See
+  [startup work](ghost/core/server/services/README.md#startup-work-and-boot-order).
+  Before adding an import, check the
+  [dependency rules](docs/practices/dependencies.md).
+- **Shared modules:** follow [`ghost/shared/README.md`](ghost/shared/README.md)
+  to add a module in `ghost/shared/` or move code onto one.
+- **Background jobs:** read the [jobs guide](docs/codebase/jobs.md) before
+  adding a job.
+- **Repository tooling:** read the [tooling ownership guide](tools/README.md)
+  and the owning folder README before adding or relocating scripts.
+- **ESLint:** use the shared factories and dependency rules in the
+  [ESLint configuration README](tools/configs/eslint/README.md). A hand-written config
+  must declare every plugin it imports locally.
+- **Analytics:** start with `pnpm dev:analytics` and follow the nearby Tinybird
+  READMEs under `ghost/core/server/data/tinybird/`.
+
+Keep shared facts in human documentation. This file should contain only routing,
+agent execution constraints, and high-value warnings that prevent recurring
+mistakes.

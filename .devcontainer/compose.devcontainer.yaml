@@ -2,10 +2,19 @@ services:
   mysql:
     # Smaller InnoDB buffer pool than the baseline compose.dev.yaml (1G).
     # Lets the dev stack stay within a 2-core / 8 GB Codespace's budget
-    # after Ghost + 6 Vite dev servers are running. 256 MB is plenty for
-    # dev data volumes.
-    command: --innodb-buffer-pool-size=256M --innodb-log-buffer-size=64M --innodb-flush-log-at-trx_commit=0 --innodb-flush-method=O_DIRECT
-    mem_limit: 512m
+    # after Ghost + the default Admin/Portal dev watchers are running.
+    # 256 MB is plenty for dev data volumes. Replaces the baseline command
+    # wholesale, so it repeats --disable-log-bin.
+    command: --innodb-buffer-pool-size=256M --innodb-log-buffer-size=64M --innodb-flush-log-at-trx_commit=0 --innodb-flush-method=O_DIRECT --disable-log-bin
+    # mem_limit is a hard cgroup ceiling, separate from the buffer pool size
+    # above. Measured via `docker stats` under real usage: actual RSS sits
+    # around 440-460MiB, so the previous 512m cap left MySQL pinned at
+    # 85-90% of its ceiling continuously (real, not just at boot) -- more
+    # memory-management overhead on every query than the buffer pool size
+    # alone would suggest. 1g (matching host-hybrid's unconstrained default)
+    # gives real headroom above the actual working set, still a small slice
+    # even on the 2-core/8GB minimum tier.
+    mem_limit: 1g
     restart: unless-stopped
 
   redis:
@@ -14,39 +23,38 @@ services:
   mailpit:
     restart: unless-stopped
 
-  ghost-dev:
-    # Mount the full repo so VS Code can edit apps/, e2e/, and root config files.
-    # The original ./ghost:/home/ghost/ghost mount from compose.dev.yaml is
-    # preserved via merge semantics so nodemon hot-reload still works for anyone
-    # running the backend the original way.
+  # The container VS Code attaches to. `pnpm dev` runs Ghost and its dev
+  # servers in here, as it would on a laptop.
+  devcontainer:
+    image: node:26.15.0-trixie
+    command: ['sleep', 'infinity']
+    working_dir: /workspaces/Ghost
+    # Codespaces forwards ports from the host, not from inside this container
+    ports:
+      - '2368:2368'
+    # pnpm-store is a separate named volume, NOT under /workspaces/Ghost, so
+    # it survives the bind mount of the repo checkout. onCreateCommand still
+    # runs a real `pnpm install` every time, but with the store already warm
+    # it links already-fetched content instead of re-downloading it.
     volumes:
       - ./:/workspaces/Ghost:cached
-    # Override the default `bun run dev` command. VS Code controls startup and the
-    # user runs backend/frontend dev servers as tasks (see .vscode/tasks.json).
-    command: ["sleep", "infinity"]
-    working_dir: /workspaces/Ghost
-    # The baseline healthcheck in compose.dev.yaml hits Ghost on :2368, but in
-    # the devcontainer Ghost isn't running until the user starts the dev task.
-    # Replace with a trivial check so the gateway's depends_on doesn't time out.
-    healthcheck:
-      test: ["CMD", "true"]
-      interval: 5s
-      timeout: 2s
-      retries: 1
-      start_period: 0s
-
-  ghost-dev-gateway:
-    # Point Caddy at the dev servers running inside the ghost-dev container
-    # instead of host.docker.internal (which is the default for the hybrid
-    # host/container dev setup).
+      - pnpm-store:/pnpm-store
     environment:
-      GHOST_BACKEND: ghost-dev:2368
-      ADMIN_DEV_SERVER: ghost-dev:5174
-      ADMIN_LIVE_RELOAD_SERVER: ghost-dev:4200
-      PORTAL_DEV_SERVER: ghost-dev:4175
-      COMMENTS_DEV_SERVER: ghost-dev:7173
-      SIGNUP_DEV_SERVER: ghost-dev:6174
-      SEARCH_DEV_SERVER: ghost-dev:4178
-      ANNOUNCEMENT_DEV_SERVER: ghost-dev:4177
-      ADMIN_TOOLBAR_DEV_SERVER: ghost-dev:4176
-      LEXICAL_DEV_SERVER: ghost-dev:4173
+      pnpm_config_store_dir: /pnpm-store
+      pnpm_config_enable_global_virtual_store: 'false'
+      # The published port reaches the container's network interface, not its loopback
+      GHOST_DEV_LISTEN: 0.0.0.0
+      # `pnpm dev` looks for these on 127.0.0.1, where they're published on a laptop
+      database__connection__host: mysql
+      mail__options__host: mailpit
+      adapters__cache__Redis__host: redis
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+
+volumes:
+  pnpm-store:
