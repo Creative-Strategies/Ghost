@@ -16,6 +16,10 @@ export const record = z.strictObject({
   sentry_dsn: z.string().optional(),
   sentry_env: z.string().optional(),
   site_uuid: z.string(),
+  headless: z.strictObject({ enabled: z.boolean() }).optional(),
+  staffAuth: z
+    .strictObject({ oauth: z.strictObject({ enabled: z.boolean(), providerName: z.string() }) })
+    .optional(),
 });
 
 export const responses = {

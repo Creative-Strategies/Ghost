@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const importer = require('../../../core/server/data/importer');
+const dataImporter = require('../../../core/server/data/importer/importers/data');
 const db = require('../../../core/server/data/db');
 const models = require('../../../core/server/models');
 const notes = require('../../../core/server/services/portal-notes');
@@ -7,10 +7,6 @@ const sinon = require('sinon');
 const events = require('../../../core/server/lib/common/events');
 const testUtils = require('../../utils');
 const { exportedBodyV5 } = require('../../utils/fixtures/export/body-generator');
-
-const dataImporter = importer.importers.find((instance) => {
-  return instance.type === 'data';
-});
 
 const importOptions = {
   returnImportedData: true,

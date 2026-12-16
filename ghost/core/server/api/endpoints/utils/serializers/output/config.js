@@ -32,9 +32,10 @@ module.exports = {
     frame.response = {
       config: {
         ..._.pick(data, keys),
-        portalNotes: require('../../../../../services/portal-notes').enabled(),
-        staffWebPreview:
-          require('../../../../../../shared/config').get('headless:enabled') === true,
+        ...(require('../../../../../services/portal-notes').enabled() ? { portalNotes: true } : {}),
+        ...(require('../../../../../../shared/config').get('headless:enabled') === true
+          ? { staffWebPreview: true }
+          : {}),
       },
     };
   },

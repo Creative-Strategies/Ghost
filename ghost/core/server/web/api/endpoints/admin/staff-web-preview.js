@@ -168,7 +168,7 @@ module.exports = async function staffWebPreview(req, res, next) {
   if (config.get('headless:enabled') !== true) {
     return res.sendStatus(404);
   }
-  if (!req.user?.id || req.api_key) {
+  if (!req.user?.id || req.auth?.kind !== 'user' || req.api_key) {
     return res.sendStatus(403);
   }
 
@@ -185,7 +185,7 @@ module.exports = async function staffWebPreview(req, res, next) {
   try {
     // Match the editor's per-content permission boundary. A contributor
     // must not preview another staff member's draft by guessing an ID.
-    const context = { user: req.user.id };
+    const context = { user: req.user.id, principal: req.auth };
     // Ghost pages use the same post permission, as in the Pages edit API.
     await permissions.canThis(context).edit.post(id);
 
